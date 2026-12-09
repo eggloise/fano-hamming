@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hamming Code on the Fano Plane</title>
+<meta name="claude:search" content="An interactive explorer for the Hamming (7,4) error-correcting code, drawn on the Fano plane. Choose a 4-bit message, encode it, flip bits by clicking points, predict the error, then watch the syndrome decoder fix it. Also sends a small pixel picture through a noisy channel with and without the code. All the math runs in Python in the browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clear, patient, a little playful; a lab notebook for a math class.
+   IDEA: a receiver's console: the Fano plane is the instrument, the steps are the readout.
+   PICTURE: a large Fano plane whose seven points are the seven bits.
+   COLOUR and TYPE: white ground, ink, cobalt for 1-bits, red for flips, gold for the syndrome; IBM Plex.
+   LAYOUT: plane left, step panel right; stacked below 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15181d,#e9ecf1);--mute:light-dark(#5d6470,#9aa3b0);--line:light-dark(#d9dde3,#2c3138);--panel:light-dark(#f3f5f8,#1b1f24);--one:#2552d0;--flip:#e0362c;--gold:#f0b400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:clamp(24px,3vw,32px)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:auto}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}.mute{color:var(--mute)}
+button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--one);border-color:var(--one);color:#fff}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body onload="if(!window.hammingApi&&window.brython){try{brython()}catch(e){}}">
+
+<style>
+.intro{background:var(--panel);border-radius:14px;padding:12px 18px;margin:6px 0 26px}
+.intro summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center}
+.introgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+.intro h3{font-size:18px;margin:12px 0 4px}.intro ol{padding-left:20px;margin:6px 0}.intro li{margin:4px 0}
+@media(max-width:760px){.introgrid{grid-template-columns:minmax(0,1fr)}}
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+.plane{background:var(--panel);border-radius:18px;padding:10px}
+.plane svg{width:100%;height:auto;display:block}
+.pt{cursor:pointer}.pt circle.dot{transition:fill .15s}
+.panel h3{font-size:20px;margin:0 0 6px}.step{font-size:13px;font-weight:600;color:var(--one);letter-spacing:.02em}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.bits{display:flex;gap:4px;margin:8px 0}
+.bits span{display:grid;place-items:center;width:38px;height:44px;border-radius:8px;background:var(--panel);font:500 18px "IBM Plex Mono",monospace;position:relative}
+.bits span.on{background:var(--one);color:#fff}.bits span.x{box-shadow:inset 0 0 0 3px var(--flip)}.bits span.g{box-shadow:inset 0 0 0 3px var(--gold)}
+.bits span i{position:absolute;bottom:-17px;font:12px "IBM Plex Sans";font-style:normal;color:var(--mute)}
+.bitbtn{width:52px;font:500 20px "IBM Plex Mono",monospace;padding:0}
+.bitbtn.on{background:var(--one);border-color:var(--one);color:#fff}
+.poly{font:500 15px "IBM Plex Mono",monospace;overflow-wrap:anywhere}
+ol.steps{padding-left:22px;margin:8px 0}ol.steps li{margin:4px 0}
+.result{border-radius:12px;padding:12px 16px;margin:10px 0;border:2px solid var(--one)}.result.bad{border-color:var(--flip);background:color-mix(in srgb,var(--flip) 10%,transparent)}
+.result .big{font-size:24px;font-weight:700;line-height:1.2}.result.bad .big{color:var(--flip)}.result.good .big{color:var(--one)}
+.result .cmp{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:6px;font-size:18px}.result .cmp b{font-size:24px;letter-spacing:.08em}
+.wrongbit{color:#fff;background:var(--flip);border-radius:4px;padding:0 3px}
+.tip{padding:12px 14px;border-radius:10px;background:var(--panel);margin:10px 0;font-size:15px}
+.chk{display:flex;align-items:center;gap:8px;cursor:pointer;min-height:44px}.chk input{width:20px;height:20px}
+table.tally{width:auto;font-size:15px}table.tally th,table.tally td{padding:3px 14px 3px 0}
+.verdict{padding:12px 14px;border-radius:10px;background:var(--panel);margin:10px 0;border-left:4px solid var(--one)}
+.verdict.bad{border-left-color:var(--flip)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mute);margin:8px 4px 2px}
+.legend b{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:5px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band">
+  <h1>Hamming (7,4) on the Fano plane</h1>
+  <p class="mute" style="max-width:68ch">Seven bits, seven points. A word is a codeword exactly when it is a multiple of g(x) = 1 + x + x³ in F₂[x]/(x⁷ − 1). Send a 4-bit message, damage it, guess the damage, then let the decoder find it.</p>
+  <details class="intro" open>
+    <summary>New to this? Start here</summary>
+    <div class="introgrid">
+      <div>
+        <h3>What's going on</h3>
+        <p>When information travels, over radio, a cable, or a scratched disc, a bit sometimes gets flipped: a 0 arrives as a 1 or the reverse. An error-correcting code adds a few extra bits so the receiver can notice the mistake and fix it without asking for the message again.</p>
+        <p>This code takes a 4-bit message and sends 7 bits. Each of the 7 bits lives on one of the 7 dots in the triangle picture, which is called the Fano plane. The 7 "lines" (three sides, three lines through the middle, and the circle) each pass through 3 dots. The extra bits are chosen so the dots follow a hidden pattern. If one bit gets flipped, the pattern breaks in a way that points to exactly which dot is wrong.</p>
+      </div>
+      <div>
+        <h3>How to play</h3>
+        <p style="margin:4px 0">Play with two or three people on one device, passing it along: a sender, a spoiler, and a receiver. Playing alone? Be the sender and the receiver, and let the app be the spoiler with "Secret random flip".</p>
+        <ol>
+          <li><b>Send.</b> Tap the four squares to choose a message of 0s and 1s. The page turns it into 7 bits; filled blue dots are 1s.</li>
+          <li><b>Spoil it.</b> The spoiler taps a dot to flip its bit while the receiver looks away, or lets the app flip one in secret.</li>
+          <li><b>Predict.</b> The receiver sees only what arrived and guesses which dot the decoder will fix.</li>
+          <li><b>Reveal.</b> The decoder looks only at what arrived, finds the bad dot, and recovers the message. Try flipping two dots to see it get fooled.</li>
+        </ol>
+        <p class="mute" style="font-size:14px">Not sure where to begin? Tap the "Worked round" button in step 1 below.</p>
+      </div>
+    </div>
+  </details>
+  <div class="top">
+    <div>
+      <div class="plane"><svg id="fano" viewBox="0 0 600 515" role="img" aria-label="Fano plane with seven bit positions"></svg></div>
+      <div class="legend"><span><b style="background:var(--one)"></b>bit is 1</span><span><b style="border:2px solid var(--mute)"></b>bit is 0</span><span><b style="box-shadow:0 0 0 3px var(--flip) inset"></b>flipped</span><span><b style="box-shadow:0 0 0 3px var(--gold) inset"></b>syndrome points here</span><span><b style="border:2px dashed var(--ink)"></b>your guess</span></div>
+      <label class="legend" style="cursor:pointer"><input type="checkbox" id="showLabels"><span>show the point labels v<sub>i</sub> = x<sup>i</sup> mod g</span></label>
+    </div>
+    <div class="panel" id="panel"><p class="mute">Starting Python in your browser… this takes a few seconds the first time.</p></div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+input[type=text]{font:500 18px "IBM Plex Mono",monospace;padding:8px 12px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);width:11ch}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="border-top:1px solid var(--line)">
+  <div class="two">
+    <div>
+      <h2>Decode any received word</h2>
+      <p class="mute">Type 7 bits, c<sub>0</sub> first. The decoder computes r(x) mod g(x) and fixes at most one bit.</p>
+      <form id="decForm" class="row"><input type="text" id="decIn" value="1110110" maxlength="7" aria-label="Received word"><button class="go" disabled>Decode</button></form>
+      <div id="decOut"></div>
+    </div>
+    <div>
+      <h2>Why it works</h2>
+      <p>Flipping bit i adds x<sup>i</sup> to the codeword. Codewords are 0 mod g, so the syndrome r mod g equals x<sup>i</sup> mod g. The seven values x<sup>0</sup>,…,x<sup>6</sup> mod g are the seven nonzero polynomials of degree below 3, all different, so one flip is always located. Two flips at i and j give v<sub>i</sub> + v<sub>j</sub>, the label of the third point on their line, and the decoder confidently flips that bit too, landing on a different codeword.</p>
+      <p>The lines of the plane are the supports of the seven weight-3 codewords g, xg, …, x<sup>6</sup>g, so shifting a codeword (multiplying by x) sends lines to lines.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.pics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:14px}
+.pic{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;aspect-ratio:1;max-width:220px}
+.pic div{background:var(--panel);border-radius:2px}.pic div.on{background:var(--ink)}.pic div.bad{outline:2px solid var(--flip);outline-offset:-2px}
+.pic div:nth-child(8n+5){margin-left:7px}
+.pic.edit{max-width:300px}.pic.edit div{cursor:pointer;border:1px solid var(--line)}
+.pics h3{font-size:16px;margin:0 0 6px}
+.pick.on{background:var(--ink);color:var(--bg)}
+input[type=range]{width:min(320px,100%);accent-color:var(--one)}
+.pgwrap{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start;margin-top:14px}
+.tx{display:grid;gap:4px;width:max-content;max-width:100%}
+.tx .r{display:flex;gap:14px}.tx .blk{display:flex;gap:2px}
+.tx span{display:grid;place-items:center;width:24px;height:28px;border-radius:5px;background:var(--panel);font:500 13px "IBM Plex Mono",monospace;cursor:pointer;user-select:none}
+.tx span.on{background:var(--one);color:#fff}.tx span.x{box-shadow:inset 0 0 0 3px var(--flip)}.tx span.fix{outline:3px solid var(--gold);outline-offset:-1px}
+.tx .blk.fooled{background:color-mix(in srgb,var(--flip) 18%,transparent);border-radius:6px}.tx .blk.fixed{background:color-mix(in srgb,var(--gold) 22%,transparent);border-radius:6px}
+.tx.ro span{cursor:default}
+.tx span.back{box-shadow:none;outline:3px dashed var(--gold);outline-offset:-1px}
+.pic div.box{box-shadow:0 0 0 2px var(--flip)}
+.why{margin:8px 0;padding-left:20px}.why li{margin:6px 0}
+.pic.strips div{cursor:pointer}.pic div.pred{outline:3px dashed var(--one);outline-offset:-3px}.pic div.on.pred{outline-color:#8fb0ff}
+.pic div.sel{box-shadow:0 0 0 3px var(--gold)}
+.insp{background:var(--panel);border-radius:12px;padding:12px 16px;margin-top:14px}.insp h3{font-size:17px;margin:0 0 4px}
+.insp .bits span{background:var(--bg)}.insp .bits span.on{background:var(--one)}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;font-size:14px}
+.tag.fixed{background:color-mix(in srgb,var(--gold) 35%,transparent)}.tag.fooled{background:color-mix(in srgb,var(--flip) 30%,transparent)}.tag.clean{background:var(--line)}
+.pgdone2{display:grid;grid-template-columns:minmax(0,220px) minmax(0,220px) minmax(0,1fr);gap:clamp(14px,3vw,32px);align-items:start;margin-top:12px}
+@media(max-width:900px){.pgdone2{grid-template-columns:repeat(2,minmax(0,1fr))}.pgdone2 .wide{grid-column:1/-1}}
+.pgdone{grid-template-columns:minmax(0,220px) minmax(0,220px) minmax(0,1fr)}
+@media(max-width:900px){.pgdone{grid-template-columns:repeat(2,minmax(0,1fr))}.pgdone .wide{grid-column:1/-1}}
+@media(max-width:600px){.pics{grid-template-columns:repeat(2,minmax(0,1fr))}.pgwrap{grid-template-columns:minmax(0,1fr)}.tx span{width:19px;height:24px;font-size:11px}.tx .r{gap:8px}}
+</style>
+<section class="band" style="border-top:1px solid var(--line)">
+  <h2>Picture game: send a picture in 4-pixel blocks</h2>
+  <p class="mute" style="max-width:70ch">The sender chooses or draws an 8×8 black-and-white picture. Each row of 8 pixels is cut in half, into two blocks of 4 pixels, and each block is sent as a 7-bit codeword, so the message is 16 codewords. The spoiler flips bits on the way. The receiver decodes each block using only what arrived. </p>
+  <div class="tip" style="max-width:70ch"><b>Who wins.</b> The receiver wins if the decoded picture matches the sent picture exactly. The spoiler wins if even one pixel comes out wrong.</div>
+  <div id="pg"></div>
+</section>
+
+<section class="band" style="border-top:1px solid var(--line)">
+  <h2>Noisy channel experiment</h2>
+  <p class="mute" style="max-width:70ch">Instead of a spoiler, a random channel flips each bit with probability p. This sends the picture from the game above both ways: unprotected (64 bits) and Hamming coded (16 codewords, 112 bits). Red outlines are wrong pixels.</p>
+  <div class="row" style="align-items:center"><label for="p">p = <span id="pVal" class="mono">0.05</span></label><input type="range" id="p" min="0" max="0.25" step="0.01" value="0.05"><button class="go" id="sendPic" disabled>Send picture</button><button id="avgPic" disabled>Average of 200 sends</button></div>
+  <div class="pics" id="pics"></div>
+  <p id="picNote"></p>
+</section>
+
+<style>
+details.facts summary{cursor:pointer;min-height:44px;list-style-position:outside}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+td.mono{font-size:15px}
+.three{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,3vw,44px)}
+@media(max-width:760px){.three{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" style="border-top:1px solid var(--line)">
+  <details class="facts">
+    <summary><h2 style="display:inline;margin:0">Behind the scenes: the whole code at a glance</h2> <span class="mute">(tap to open)</span></summary>
+    <p style="max-width:70ch;margin-top:14px">All 16 codewords, computed by the Python core. Notice that every codeword except 0000000 has at least three 1s. That is why one flipped bit can always be fixed: you can't get from one codeword to another by changing just one or two bits.</p>
+    <div class="three">
+      <div><div class="scroll"><table id="cwTable"></table></div></div>
+      <div><p>The label of each point. To find a flipped bit, the receiver adds up the labels at the 1s; a single flip at position i leaves exactly v<sub>i</sub>.</p><table id="labTable"></table><p id="linesP" class="mono" style="font-size:14px"></p>
+        <p id="facts1"></p></div>
+    </div>
+  </details>
+</section>
+
+<script type="text/plain" id="hamming-src">
+"""
+Hamming (7,4) code as a cyclic code, drawn on the Fano plane.
+
+Everything mathematical in the app lives in this file. The webpage only
+draws pictures and calls the function `api` below.
+
+Conventions
+-----------
+* A word of length 7 is a list of bits [c0, c1, ..., c6].
+  It stands for the polynomial c0 + c1 x + ... + c6 x^6 in F2[x]/(x^7 - 1).
+  "Bit i" always means the coefficient of x^i, so bits are numbered 0..6.
+* A message is 4 bits [m0, m1, m2, m3], i.e. m(x) = m0 + m1 x + m2 x^2 + m3 x^3.
+* The generator polynomial is g(x) = 1 + x + x^3.
+* Encoding:  c(x) = m(x) g(x).
+  The code is the set of multiples of g, which is the kernel of the map
+  f -> f mod g. That map is well defined on F2[x]/(x^7 - 1) because
+  g divides x^7 - 1 (checked in `g_divides_x7_minus_1`).
+* Point labels: v_i = x^i mod g, written as 3 bits (constant term first).
+  This gives exactly the table 100, 010, 001, 110, 011, 111, 101.
+* Decoding: the syndrome is s(x) = r(x) mod g(x). If only bit i was flipped,
+  r = c + x^i, so s = x^i mod g. The seven residues x^i mod g are the seven
+  nonzero polynomials of degree < 3, all different, so s tells us i.
+
+In the webpage this file runs in the browser through Brython.
+You can also run this file by itself (python3 hamming.py) to see the worked
+round and a few checks printed in the terminal.
+"""
+
+import itertools
+import json
+import random
+
+N = 7                    # length of a codeword
+K = 4                    # length of a message
+G = [1, 1, 0, 1]         # g(x) = 1 + x + x^3, lowest degree first
+
+
+# ---------------------------------------------------------------------------
+# Polynomials over F2, stored as lists of bits, lowest degree first
+# ---------------------------------------------------------------------------
+
+def trim(p):
+    """Remove high-degree zero coefficients (keeps at least one entry)."""
+    p = list(p)
+    while len(p) > 1 and p[-1] == 0:
+        p.pop()
+    return p
+
+
+def degree(p):
+    p = trim(p)
+    if p == [0]:
+        return -1
+    return len(p) - 1
+
+
+def poly_add(a, b):
+    n = max(len(a), len(b))
+    a = a + [0] * (n - len(a))
+    b = b + [0] * (n - len(b))
+    return trim([(x + y) % 2 for x, y in zip(a, b)])
+
+
+def poly_mul(a, b):
+    result = [0] * (len(a) + len(b) - 1)
+    for i, ai in enumerate(a):
+        if ai:
+            for j, bj in enumerate(b):
+                if bj:
+                    result[i + j] ^= 1
+    return trim(result)
+
+
+def poly_divmod(a, b):
+    """Long division over F2. Returns (quotient, remainder)."""
+    a = trim(a)
+    b = trim(b)
+    db = degree(b)
+    if db < 0:
+        raise ZeroDivisionError("division by the zero polynomial")
+    rem = list(a)
+    quot = [0] * max(1, len(a) - db)
+    while degree(rem) >= db:
+        shift = degree(rem) - db
+        quot[shift] = 1
+        for j, bj in enumerate(b):
+            if bj:
+                rem[j + shift] ^= 1
+        rem = trim(rem)
+    return trim(quot), rem
+
+
+def pad(p, n):
+    """Write a polynomial as exactly n bits."""
+    p = trim(p)
+    return p + [0] * (n - len(p)) if len(p) <= n else p
+
+
+def poly_to_str(p):
+    p = trim(p)
+    if p == [0]:
+        return "0"
+    terms = []
+    for i, c in enumerate(p):
+        if c:
+            terms.append("1" if i == 0 else ("x" if i == 1 else f"x^{i}"))
+    return " + ".join(terms)
+
+
+def bits_to_str(bits):
+    return "".join(str(b) for b in bits)
+
+
+def str_to_bits(s, n):
+    s = s.strip().replace(" ", "")
+    if len(s) != n or any(ch not in "01" for ch in s):
+        raise ValueError(f"expected {n} bits (0s and 1s), got '{s}'")
+    return [int(ch) for ch in s]
+
+
+# ---------------------------------------------------------------------------
+# The code
+# ---------------------------------------------------------------------------
+
+def g_divides_x7_minus_1():
+    """x^7 - 1 = x^7 + 1 over F2. Returns (quotient, remainder)."""
+    x7_plus_1 = [1, 0, 0, 0, 0, 0, 0, 1]
+    return poly_divmod(x7_plus_1, G)
+
+
+def encode(message):
+    """c(x) = m(x) g(x), as 7 bits."""
+    if len(message) != K:
+        raise ValueError("a message has 4 bits")
+    return pad(poly_mul(message, G), N)
+
+
+def syndrome(word):
+    """s(x) = r(x) mod g(x), as 3 bits."""
+    _, rem = poly_divmod(word, G)
+    return pad(rem, 3)
+
+
+def is_codeword(word):
+    return syndrome(word) == [0, 0, 0]
+
+
+def unit_vector(i):
+    e = [0] * N
+    e[i] = 1
+    return e
+
+
+# x^i mod g for each position i: the "label" of point i.
+POINT_LABELS = [syndrome(unit_vector(i)) for i in range(N)]
+# Reverse lookup: syndrome -> position of the single flipped bit.
+SYNDROME_TO_POSITION = {tuple(POINT_LABELS[i]): i for i in range(N)}
+
+
+def message_from_codeword(codeword):
+    """Undo the encoding: m(x) = c(x) / g(x)."""
+    quot, rem = poly_divmod(codeword, G)
+    assert degree(rem) < 0, "not a codeword"
+    return pad(quot, K)
+
+
+def flip(word, i):
+    w = list(word)
+    w[i] ^= 1
+    return w
+
+
+def cyclic_shift(word):
+    """Multiply by x in F2[x]/(x^7 - 1): every bit moves up one, bit 6 wraps to 0."""
+    return [word[-1]] + word[:-1]
+
+
+def decode(received):
+    """Correct at most one flipped bit. Returns a dictionary describing every step."""
+    s = syndrome(received)
+    ones = [i for i, b in enumerate(received) if b]
+    label_sum = [0, 0, 0]
+    for i in ones:
+        label_sum = [(a + b) % 2 for a, b in zip(label_sum, POINT_LABELS[i])]
+    assert label_sum == s   # adding labels is the same as reducing mod g
+    if ones:
+        added = " + ".join(f"v{i}" for i in ones)
+        label_line = (f"Add the labels at the 1s: {added} = "
+                      + " + ".join(bits_to_str(POINT_LABELS[i]) for i in ones)
+                      + f" = {bits_to_str(s)}.")
+    else:
+        label_line = "There are no 1s, so the label sum is 000."
+    steps = [
+        f"Received r = {bits_to_str(received)}, so r(x) = {poly_to_str(received)}.",
+        label_line,
+        f"This is the syndrome: r(x) mod g(x) = {poly_to_str(s)}, i.e. {bits_to_str(s)}.",
+    ]
+    if s == [0, 0, 0]:
+        position = None
+        corrected = list(received)
+        steps.append("The syndrome is 0, so r is already a codeword. Nothing to fix.")
+    else:
+        position = SYNDROME_TO_POSITION[tuple(s)]
+        corrected = flip(received, position)
+        steps.append(
+            f"{bits_to_str(s)} = v{position} (= x^{position} mod g), so the decoder assumes bit {position} was flipped."
+        )
+        steps.append(f"Flip bit {position}: corrected word {bits_to_str(corrected)}.")
+    message = message_from_codeword(corrected)
+    steps.append(
+        f"Divide by g(x): {poly_to_str(corrected)} = ({poly_to_str(message)}) * (1 + x + x^3), "
+        f"so the message is {bits_to_str(message)}."
+    )
+    return {
+        "received": received,
+        "syndrome": s,
+        "syndrome_str": poly_to_str(s),
+        "error_position": position,
+        "corrected": corrected,
+        "message": message,
+        "steps": steps,
+    }
+
+
+def all_codewords():
+    return [encode(list(m)) for m in itertools.product([0, 1], repeat=K)]
+
+
+def minimum_distance():
+    words = all_codewords()
+    return min(
+        sum(a != b for a, b in zip(u, v))
+        for u, v in itertools.combinations(words, 2)
+    )
+
+
+# ---------------------------------------------------------------------------
+# The Fano plane
+# ---------------------------------------------------------------------------
+
+# Lines = supports of the weight-3 codewords. These are g, x g, ..., x^6 g,
+# so the lines are {i, i+1, i+3} (mod 7) and multiplying by x rotates them.
+FANO_LINES = sorted(
+    sorted(i for i, b in enumerate(w) if b)
+    for w in all_codewords() if sum(w) == 3
+)
+
+# Picture of the Fano plane: a triangle with its 3 vertices, 3 edge midpoints
+# and center. Its 7 "lines" are the 3 sides, the 3 medians and the circle.
+_SPOTS = {
+    "A": (300, 40), "B": (60, 456), "C": (540, 456),          # vertices
+    "D": (300, 456), "E": (420, 248), "F": (180, 248),        # midpoints of BC, CA, AB
+    "O": (300, 317),                                           # center
+}
+_PICTURE_LINES = [
+    ("A", "F", "B"), ("B", "D", "C"), ("C", "E", "A"),          # sides
+    ("A", "O", "D"), ("B", "O", "E"), ("C", "O", "F"),          # medians
+    ("D", "E", "F"),                                            # circle
+]
+
+
+# Which bit position sits at which spot. This matches the figure in the
+# assignment (0 on top, 3 and 6 on the sides, 1 4 2 along the bottom, 5 in the
+# middle). The check below confirms the drawn lines are exactly the code's lines.
+_SPOT_OF = {"A": 0, "B": 1, "C": 2, "D": 4, "E": 6, "F": 3, "O": 5}
+
+
+def _check_layout():
+    code_lines = {frozenset(line) for line in FANO_LINES}
+    drawn = {frozenset(_SPOT_OF[s] for s in line) for line in _PICTURE_LINES}
+    assert drawn == code_lines, "picture lines do not match code lines"
+
+
+_check_layout()
+POINT_XY = [None] * N
+for _name, _pos in _SPOT_OF.items():
+    POINT_XY[_pos] = list(_SPOTS[_name])
+
+DRAWN_LINES = []
+for _line in _PICTURE_LINES:
+    positions = [_SPOT_OF[s] for s in _line]
+    DRAWN_LINES.append({"points": positions, "circle": _line == ("D", "E", "F")})
+
+
+# ---------------------------------------------------------------------------
+# Picture demo: send a black-and-white picture in blocks of 4 pixels
+# ---------------------------------------------------------------------------
+
+PICTURES = {
+    "heart": [
+        "00000000",
+        "01100110",
+        "11111111",
+        "11111111",
+        "11111111",
+        "01111110",
+        "00111100",
+        "00011000",
+    ],
+    "sailboat": [
+        "00010000",
+        "00011000",
+        "00011100",
+        "00011110",
+        "00011111",
+        "00010000",
+        "11111111",
+        "01111110",
+    ],
+    "cat": [
+        "10000001",
+        "11000011",
+        "11111111",
+        "11011011",
+        "11111111",
+        "11100111",
+        "01111110",
+        "00111100",
+    ],
+}
+
+
+def picture_bits(name="heart"):
+    return [int(ch) for row in PICTURES[name] for ch in row]
+
+
+def picture_encode(pixels):
+    """Cut 64 pixels into 16 blocks of 4 and encode each block as a 7-bit codeword."""
+    return [encode(pixels[start:start + K]) for start in range(0, len(pixels), K)]
+
+
+def add_noise(words, p, seed=None):
+    """Flip each bit of each word independently with probability p."""
+    rng = random.Random(seed)
+    return [[b ^ int(rng.random() < p) for b in w] for w in words]
+
+
+def picture_decode(received, pixels):
+    """
+    Decode each received 7-bit word on its own (using only the received word),
+    then compare with what was sent so the game can say what happened.
+    """
+    sent = picture_encode(pixels)
+    decoded = []
+    blocks = []
+    for b, word in enumerate(received):
+        result = decode(word)
+        original_block = pixels[b * K:(b + 1) * K]
+        flips = [i for i in range(N) if word[i] != sent[b][i]]
+        if not flips:
+            status = "clean"
+        elif result["message"] == original_block:
+            status = "fixed"
+        else:
+            status = "fooled"
+        blocks.append({"flips": flips, "fix": result["error_position"], "status": status,
+                       "syndrome": bits_to_str(result["syndrome"]),
+                       "sent_pixels": bits_to_str(original_block),
+                       "decoded_pixels": bits_to_str(result["message"]),
+                       "sent_word": sent[b], "received": list(word),
+                       "corrected": result["corrected"]})
+        decoded.extend(result["message"])
+    return {
+        "decoded": decoded,
+        "blocks": blocks,
+        "wrong_pixels": sum(a != b for a, b in zip(pixels, decoded)),
+        "flips": sum(len(bl["flips"]) for bl in blocks),
+    }
+
+
+def send_picture(p, seed=None, name="heart", pixels=None):
+    """
+    Send the picture through a channel that flips each bit with probability p.
+    Uncoded: each pixel is sent as is (64 bits).
+    Coded: each block of 4 pixels is encoded to 7 bits (112 bits), then decoded.
+    The same random generator is used for both, so they face the same channel.
+    """
+    rng = random.Random(seed)
+    if pixels is None:
+        pixels = picture_bits(name)
+
+    raw = [b ^ int(rng.random() < p) for b in pixels]
+
+    decoded = []
+    blocks_fixed = 0
+    blocks_wrong = 0
+    for start in range(0, len(pixels), K):
+        block = pixels[start:start + K]
+        sent = encode(block)
+        received = [b ^ int(rng.random() < p) for b in sent]
+        result = decode(received)
+        if result["error_position"] is not None and result["message"] == block:
+            blocks_fixed += 1
+        if result["message"] != block:
+            blocks_wrong += 1
+        decoded.extend(result["message"])
+
+    return {
+        "original": pixels,
+        "raw": raw,
+        "decoded": decoded,
+        "raw_errors": sum(a != b for a, b in zip(pixels, raw)),
+        "decoded_errors": sum(a != b for a, b in zip(pixels, decoded)),
+        "bits_sent_raw": len(pixels),
+        "bits_sent_coded": len(pixels) // K * N,
+        "blocks_fixed": blocks_fixed,
+        "blocks_wrong": blocks_wrong,
+    }
+
+
+# ---------------------------------------------------------------------------
+# The single entry point the webpage calls
+# ---------------------------------------------------------------------------
+
+def facts():
+    quot, rem = g_divides_x7_minus_1()
+    return {
+        "g": poly_to_str(G),
+        "x7_quotient": poly_to_str(quot),
+        "x7_remainder": poly_to_str(rem),
+        "codewords": [
+            {"message": bits_to_str(m), "codeword": bits_to_str(encode(list(m))),
+             "weight": sum(encode(list(m)))}
+            for m in itertools.product([0, 1], repeat=K)
+        ],
+        "min_distance": minimum_distance(),
+        "labels": [
+            {"position": i, "residue": poly_to_str(POINT_LABELS[i]), "bits": bits_to_str(POINT_LABELS[i])}
+            for i in range(N)
+        ],
+        "lines": FANO_LINES,
+    }
+
+
+def _plain(obj):
+    """Turn tuples into lists everywhere, so any JSON library accepts the result
+    (Brython's json module, unlike CPython's, refuses tuples)."""
+    if isinstance(obj, (list, tuple)):
+        return [_plain(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _plain(v) for k, v in obj.items()}
+    return obj
+
+
+def api(command, args_json="{}"):
+    args = json.loads(args_json)
+    if command == "layout":
+        out = {"xy": POINT_XY, "lines": DRAWN_LINES,
+               "labels": [bits_to_str(l) for l in POINT_LABELS]}
+    elif command == "encode":
+        message = args["message"]
+        codeword = encode(message)
+        out = {"codeword": codeword, "poly": poly_to_str(codeword),
+               "message_poly": poly_to_str(message)}
+    elif command == "decode":
+        out = decode(args["word"])
+    elif command == "decode_text":
+        try:
+            out = decode(str_to_bits(args["text"], N))
+        except ValueError as err:
+            out = {"error": str(err)}
+    elif command == "check":
+        word = args["word"]
+        out = {"is_codeword": is_codeword(word), "syndrome": syndrome(word),
+               "syndrome_str": poly_to_str(syndrome(word))}
+    elif command == "shift":
+        word = cyclic_shift(args["word"])
+        out = {"word": word, "is_codeword": is_codeword(word), "poly": poly_to_str(word)}
+    elif command == "tally":
+        # Running sum of the labels at the 1s, for the receiver's helper.
+        word = args["word"]
+        total = [0, 0, 0]
+        rows = []
+        for i, bit in enumerate(word):
+            if bit:
+                total = [(x + y) % 2 for x, y in zip(total, POINT_LABELS[i])]
+                rows.append({"position": i, "label": bits_to_str(POINT_LABELS[i]),
+                             "running": bits_to_str(total)})
+        match = SYNDROME_TO_POSITION.get(tuple(total))
+        out = {"rows": rows, "total": bits_to_str(total), "matches": match}
+    elif command == "random_flip":
+        out = {"position": random.randrange(N)}
+    elif command == "picture":
+        out = send_picture(float(args["p"]), args.get("seed"), args.get("name", "heart"), args.get("pixels"))
+    elif command == "picture_average":
+        p = float(args["p"])
+        trials = int(args.get("trials", 200))
+        runs = [send_picture(p, seed, args.get("name", "heart"), args.get("pixels")) for seed in range(trials)]
+        out = {
+            "trials": trials,
+            "raw_avg": sum(r["raw_errors"] for r in runs) / trials,
+            "decoded_avg": sum(r["decoded_errors"] for r in runs) / trials,
+        }
+    elif command == "pic_preset":
+        out = {"pixels": picture_bits(args["name"])}
+    elif command == "pic_encode":
+        out = {"words": picture_encode(args["pixels"])}
+    elif command == "pic_noise":
+        out = {"words": add_noise(args["words"], float(args["p"]))}
+    elif command == "pic_decode":
+        out = picture_decode(args["received"], args["pixels"])
+    elif command == "facts":
+        out = facts()
+    else:
+        out = {"error": f"unknown command {command}"}
+    return json.dumps(_plain(out))
+
+
+# ---------------------------------------------------------------------------
+# Run in a terminal: worked round and checks
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    quot, rem = g_divides_x7_minus_1()
+    print(f"x^7 + 1 = ({poly_to_str(G)}) * ({poly_to_str(quot)}) + {poly_to_str(rem)}")
+    print(f"Number of codewords: {len(all_codewords())}, minimum distance: {minimum_distance()}")
+    print("Lines of the Fano plane:", FANO_LINES)
+    print()
+
+    print("Worked round: message 1010, flip bit 4")
+    m = [1, 0, 1, 0]
+    c = encode(m)
+    print(f"  m(x) = {poly_to_str(m)}")
+    print(f"  c(x) = m(x) g(x) = {poly_to_str(c)}  ->  {bits_to_str(c)}")
+    r = flip(c, 4)
+    print(f"  received {bits_to_str(r)}")
+    for line in decode(r)["steps"]:
+        print("  " + line)
+    print()
+
+    print("Two flips: message 1010, flip bits 0 and 1")
+    r2 = flip(flip(c, 0), 1)
+    for line in decode(r2)["steps"]:
+        print("  " + line)
+    print()
+
+    print("Cyclic shift of 1110010:", bits_to_str(cyclic_shift(c)),
+          "codeword?", is_codeword(cyclic_shift(c)))
+
+</script>
+<script type="text/python">
+from browser import document, window
+import traceback
+import json
+ns = {"__name__": "hamming"}
+
+
+def safe_api(command, args_json):
+    # Called from JavaScript. Any Python error comes back as readable text.
+    try:
+        return ns["api"](str(command), str(args_json))
+    except Exception:
+        return json.dumps({"pyerror": traceback.format_exc()})
+
+
+try:
+    exec(document["hamming-src"].text, ns)
+    window.hammingApi = safe_api
+except Exception:
+    window.hammingError = "Error while loading hamming.py:\n" + traceback.format_exc()
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.5/brython.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/brython/3.12.5/brython_stdlib.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+let call = null, L = null;
+const P = { pixels: [], phase: 'draw', sent: [], recv: [], res: null, preset: 'heart', pred: new Set(), sel: null };
+const S = { pic: 'heart', help: false, tally: false, msg: [1,0,1,0], code: [], recv: [], flips: [], phase: 'encode', hidden: false, guess: undefined, result: null };
+
+function bitsHTML(word, marks = [], mk = 'x') {
+  return '<div class="bits">' + word.map((b, i) =>
+    `<span class="${b ? 'on' : ''} ${marks.includes(i) ? mk : ''}">${b}<i>${i}</i></span>`).join('') + '</div>';
+}
+const str = w => w.join('');
+const sup = t => t.replace(/x\^(\d)/g, 'x<sup>$1</sup>');
+
+function drawFano(word, o = {}) {
+  const svg = $('fano'), xy = L.xy;
+  let h = '';
+  for (const ln of L.lines) {
+    const hot = o.line && o.line.every(k => ln.points.includes(k));
+    const stroke = hot ? 'var(--flip)' : 'var(--line)';
+    const pts = ln.points.map(i => xy[i]);
+    if (ln.circle) {
+      const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+      const r = Math.hypot(pts[0][0] - cx, pts[0][1] - cy);
+      h += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${stroke}" stroke-width="4"/>`;
+    } else {
+      h += `<line x1="${pts[0][0]}" y1="${pts[0][1]}" x2="${pts[2][0]}" y2="${pts[2][1]}" stroke="${stroke}" stroke-width="4"/>`;
+    }
+  }
+  const showLab = $('showLabels').checked || (S.phase === 'receive' && (S.help || S.tally));
+  word.forEach((b, i) => {
+    const [x, y] = xy[i];
+    h += `<g class="pt" data-i="${i}" tabindex="0" role="button" aria-label="bit ${i} is ${b}">`;
+    if (o.syn === i) h += `<circle cx="${x}" cy="${y}" r="40" fill="var(--gold)" opacity=".45"/>`;
+    if (o.guess === i) h += `<circle cx="${x}" cy="${y}" r="36" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="6 5"/>`;
+    h += `<circle class="dot" cx="${x}" cy="${y}" r="27" fill="${b ? 'var(--one)' : 'var(--bg)'}" stroke="${(o.flips || []).includes(i) ? 'var(--flip)' : (b ? 'var(--one)' : 'var(--mute)')}" stroke-width="${(o.flips || []).includes(i) ? 6 : 2.5}"/>`;
+    h += `<text x="${x}" y="${y + 7}" text-anchor="middle" font-size="22" font-weight="700" fill="${b ? '#fff' : 'var(--ink)'}" font-family="IBM Plex Sans,sans-serif">${i}</text>`;
+    if (showLab) {
+      const off = { 0: [44, 6, 'start'], 1: [0, 52, 'middle'], 2: [0, 52, 'middle'], 3: [-40, 4, 'end'], 4: [0, 52, 'middle'], 5: [36, 40, 'start'], 6: [40, 4, 'start'] }[i];
+      h += `<text x="${x + off[0]}" y="${y + off[1]}" text-anchor="${off[2]}" font-size="16" fill="var(--mute)" font-family="IBM Plex Mono,monospace">v${i}=${L.labels[i]}</text>`;
+    }
+    h += '</g>';
+  });
+  svg.innerHTML = h;
+}
+
+function clickPoint(i) {
+  if (S.phase === 'channel') {
+    S.recv[i] ^= 1;
+    S.flips = S.flips.includes(i) ? S.flips.filter(k => k !== i) : [...S.flips, i].sort();
+  } else if (S.phase === 'receive') {
+    S.guess = i;
+  } else return;
+  render();
+}
+
+function encodeNow() { S.code = call('encode', { message: S.msg }).codeword; }
+
+function render() {
+  const p = $('panel');
+  if (S.phase === 'encode') {
+    encodeNow();
+    const e = call('encode', { message: S.msg });
+    drawFano(S.code);
+    p.innerHTML = `<div class="step">STEP 1 · SENDER</div><h3>Choose a 4-bit message</h3><p class="mute" style="margin:0">Tap a square to switch it between 0 and 1. The 7-bit codeword below updates as you go.</p>
+      <div class="row">${S.msg.map((b, i) => `<button class="bitbtn ${b ? 'on' : ''}" data-m="${i}" aria-label="message bit ${i}">${b}</button>`).join('')}</div>
+      <p class="poly">m(x) = ${sup(e.message_poly)}<br>c(x) = m(x)·g(x) = ${sup(e.poly)}</p>
+      ${bitsHTML(S.code)}
+      <div class="row" style="margin-top:26px"><button class="go" id="toChannel">Send through the channel →</button><button id="shift">Shift: multiply by x</button></div>
+      <p class="mute" style="font-size:14px">Presets</p>
+      <div class="row"><button id="preset1">Worked round: 1010, flip bit 4</button><button id="preset2">Two flips: 1010, bits 0 and 1</button></div>
+      <p id="shiftNote" class="mute"></p>`;
+    p.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.msg[+b.dataset.m] ^= 1; render(); });
+    $('toChannel').onclick = () => { S.recv = [...S.code]; S.flips = []; S.hidden = false; S.phase = 'channel'; render(); };
+    $('shift').onclick = () => {
+      const s = call('shift', { word: S.code });
+      S.msg = call('decode', { word: s.word }).message;
+      render();
+      $('shiftNote').textContent = `Shifted to ${str(s.word)}. Still a codeword: ${s.is_codeword ? 'yes' : 'no'} (syndrome 0). The message is now ${str(S.msg)}, since x·m(x)g(x) = (x·m(x))g(x).`;
+    };
+    $('preset1').onclick = () => preset([4]);
+    $('preset2').onclick = () => preset([0, 1]);
+  } else if (S.phase === 'channel') {
+    drawFano(S.recv, { flips: S.flips });
+    p.innerHTML = `<div class="step">STEP 2 · CHANNEL</div><h3>Add noise</h3>
+      <p>Spoiler's turn (receiver, look away). Click points on the plane to flip bits, or let the channel flip one bit in secret.</p>
+      <div class="tip"><b>Spoiler's tip.</b> One flip is always caught: the decoder finds it every time. Want to fool it? Flip two dots. The decoder will "fix" the third dot on the line through them and recover the wrong message.</div>
+      <p class="mute" style="margin-bottom:0">Sent</p>${bitsHTML(S.code)}
+      <p class="mute" style="margin:22px 0 0">After the channel</p>${bitsHTML(S.recv, S.flips)}
+      <div class="row" style="margin-top:26px"><button class="go" id="send" ${S.flips.length ? '' : ''}>Deliver ${S.flips.length} flip${S.flips.length === 1 ? '' : 's'} →</button><button id="secret">Secret random flip</button><button id="back">Back</button></div>`;
+    $('send').onclick = () => { S.hidden = false; S.guess = undefined; S.phase = 'receive'; render(); };
+    $('secret').onclick = () => {
+      const k = call('random_flip').position;
+      S.recv = [...S.code]; S.recv[k] ^= 1; S.flips = [k]; S.hidden = true; S.guess = undefined; S.phase = 'receive'; render();
+    };
+    $('back').onclick = () => { S.phase = 'encode'; render(); };
+  } else if (S.phase === 'receive') {
+    drawFano(S.recv, { guess: S.guess === null ? undefined : S.guess });
+    p.innerHTML = `<div class="step">STEP 3 · RECEIVER</div><h3>Predict before you reveal</h3><p class="mute" style="margin:0">Receiver's turn.</p>
+      <p>You received this word${S.hidden ? ' (the flip was secret)' : ''}. Predict the correction: which bit will the decoder flip? Click a point, or choose no change.</p>
+      ${bitsHTML(S.recv)}
+      <div class="row" style="margin-top:26px"><button id="helpBtn" aria-expanded="${S.help}">${S.help ? 'Hide' : 'How do I figure it out?'}</button><label class="chk"><input type="checkbox" id="tallyBox" ${S.tally ? 'checked' : ''}> Do the adding for me</label></div>
+      ${S.help ? `<div class="tip"><p style="margin-top:0">Every dot has a 3-digit label: v0 = 100, v1 = 010, v2 = 001, v3 = 110, v4 = 011, v5 = 111, v6 = 101 (they are shown on the plane now).</p>
+        <p><b>1.</b> Find the dots that are 1 (blue).<br><b>2.</b> Add up their labels one digit position at a time, where 0 + 0 = 0, 0 + 1 = 1, and 1 + 1 = 0. For example, 100 + 011 = 111, and 110 + 011 = 101.<br><b>3.</b> If the total is 000, nothing was flipped. Otherwise the total is the label of exactly one dot, and that is the dot the decoder will fix.</p>
+        <p style="margin-bottom:0">Why: the sender's 7 bits are chosen so that their labels add up to 000. Flipping dot i adds or removes its label, so the total becomes exactly v<sub>i</sub>.</p></div>` : ''}
+      ${tallyHTML()}
+      <p>Your guess: <b>${S.guess === undefined ? 'none yet' : (S.guess === null ? 'no change' : 'bit ' + S.guess)}</b></p>
+      <div class="row"><button id="noerr">No change</button><button class="go" id="reveal" ${S.guess === undefined ? 'disabled' : ''}>Reveal the decoder</button></div>`;
+    $('noerr').onclick = () => { S.guess = null; render(); };
+    $('helpBtn').onclick = () => { S.help = !S.help; render(); };
+    $('tallyBox').onchange = e => { S.tally = e.target.checked; render(); };
+    $('reveal').onclick = () => { S.result = call('decode', { word: S.recv }); S.phase = 'reveal'; render(); };
+  } else {
+    const r = S.result, ok = str(r.message) === str(S.msg);
+    const line = S.flips.length === 2 && r.error_position !== null ? [...S.flips, r.error_position] : null;
+    drawFano(S.recv, { flips: S.flips, syn: r.error_position, guess: S.guess === null ? undefined : S.guess, line });
+    const guessTxt = S.guess === null ? 'no error' : 'bit ' + S.guess;
+    const decTxt = r.error_position === null ? 'no error' : 'bit ' + r.error_position;
+    const flipTxt = S.flips.length ? 'bit' + (S.flips.length > 1 ? 's ' : ' ') + S.flips.join(' and ') : 'nothing';
+    const right = S.guess === r.error_position;
+    const did = r.error_position === null ? 'change nothing' : 'flip bit ' + r.error_position;
+    const predLine = right
+      ? `<p><b>Prediction:</b> you correctly predicted the decoder would ${did}.</p>`
+      : `<p><b>Prediction:</b> you predicted the decoder would ${S.guess === null ? 'change nothing' : 'flip bit ' + S.guess}, but it chose to ${did}.</p>`;
+    const diffBits = r.message.map((b, i) => b !== S.msg[i] ? `<span class="wrongbit">${b}</span>` : b).join('');
+    const headline = `<div class="result ${ok ? 'good' : 'bad'}"><div class="big">${ok ? 'Message recovered' : 'Wrong message!'}</div>
+      <div class="cmp"><span>Sent <b class="mono">${str(S.msg)}</b></span><span aria-hidden="true">→</span><span>Decoded <b class="mono">${diffBits}</b></span></div></div>`;
+    let verdict;
+    if (S.flips.length <= 1) verdict = `<div class="verdict">Decoded message <span class="mono">${str(r.message)}</span>, which matches what was sent. The decoder found ${decTxt}; the channel flipped ${flipTxt}.</div>`;
+    else verdict = `<div class="verdict bad">The channel flipped ${flipTxt}, more than one bit. The syndrome is ${line ? 'v' + S.flips[0] + ' + v' + S.flips[1] + ' = v' + r.error_position + ', the third point on their line (in red)' : str(r.syndrome)}, so the decoder moves to the wrong codeword <span class="mono">${str(r.corrected)}</span> and reports message <span class="mono">${str(r.message)}</span> instead of <span class="mono">${str(S.msg)}</span>. ${ok ? '' : 'Minimum distance 3 means only one error can be fixed.'}</div>`;
+    p.innerHTML = `<div class="step">STEP 4 · DECODER</div><h3>What the decoder did</h3>
+      ${headline}${predLine}${verdict}
+      <p class="mute" style="margin:14px 0 0">The decoder's steps, using only the received word:</p>
+      <ol class="steps">${r.steps.map(s => `<li>${sup(s)}</li>`).join('')}</ol>
+      <div class="row"><button class="go" id="again">New round</button><button id="retry">Same message, new noise</button></div>`;
+    $('again').onclick = () => { S.phase = 'encode'; render(); };
+    $('retry').onclick = () => { S.recv = [...S.code]; S.flips = []; S.phase = 'channel'; render(); };
+  }
+}
+
+function tallyHTML() {
+  if (!S.tally) return '';
+  const t = call('tally', { word: S.recv });
+  if (!t.rows.length) return '<div class="tip">There are no 1s, so the total is 000: no change.</div>';
+  return `<div class="tip"><table class="tally"><tr><th>dot</th><th>label</th><th>running total</th></tr>${t.rows.map(r => `<tr><td>${r.position}</td><td class="mono">${r.label}</td><td class="mono">${r.running}</td></tr>`).join('')}</table>
+    <p style="margin-bottom:0">Total <span class="mono">${t.total}</span>${t.total === '000' ? ': no change needed.' : ` = v${t.matches}, so the decoder will fix dot ${t.matches}.`}</p></div>`;
+}
+
+function preset(flips) {
+  S.msg = [1, 0, 1, 0]; encodeNow();
+  S.recv = [...S.code]; flips.forEach(k => S.recv[k] ^= 1);
+  S.flips = [...flips].sort(); S.hidden = false; S.guess = undefined; S.phase = 'receive'; render();
+}
+
+function decodeBox(e) {
+  e && e.preventDefault();
+  const r = call('decode_text', { text: $('decIn').value });
+  $('decOut').innerHTML = r.error ? `<p style="color:var(--flip)">${r.error.replace(/</g, '&lt;')}</p>` :
+    `<ol class="steps">${r.steps.map(s => `<li>${s.replace(/x\^(\d)/g, 'x<sup>$1</sup>')}</li>`).join('')}</ol>`;
+}
+
+function picGrid(bits, orig) {
+  return '<div class="pic">' + bits.map((b, i) => `<div class="${b ? 'on' : ''} ${orig && b !== orig[i] ? 'bad' : ''}"></div>`).join('') + '</div>';
+}
+function sendPicture() {
+  const r = call('picture', { p: +$('p').value, pixels: P.pixels });
+  $('pics').innerHTML = `<div><h3>Original</h3>${picGrid(r.original)}</div>
+    <div><h3>No protection · ${r.raw_errors} wrong</h3>${picGrid(r.raw, r.original)}</div>
+    <div><h3>Hamming coded · ${r.decoded_errors} wrong</h3>${picGrid(r.decoded, r.original)}</div>`;
+  $('picNote').textContent = `Coded: ${r.blocks_fixed} block${r.blocks_fixed === 1 ? '' : 's'} had one error that was fixed; ${r.blocks_wrong} block${r.blocks_wrong === 1 ? '' : 's'} had two or more and decoded wrong. Cost: ${r.bits_sent_coded} bits sent instead of ${r.bits_sent_raw}.`;
+}
+
+const blockName = b => `row ${Math.floor(b / 2) + 1}, ${b % 2 ? 'right' : 'left'} block`;
+function cellCls(b, i, bit, st) {
+  const flipped = bit !== P.sent[b][i], fixed = st && st.fix === i;
+  if (flipped && fixed) return 'back';
+  return (flipped ? 'x ' : '') + (fixed ? 'fix' : '');
+}
+function txGrid(ro) {
+  let h = `<div class="tx ${ro ? 'ro' : ''}">`;
+  for (let r = 0; r < 8; r++) {
+    h += '<div class="r">';
+    for (const b of [2 * r, 2 * r + 1]) {
+      const st = ro && P.res ? P.res.blocks[b] : null;
+      h += `<div class="blk ${st && st.status !== 'clean' ? st.status : ''}" aria-label="${blockName(b)}">` + P.recv[b].map((bit, i) =>
+        `<span data-b="${b}" data-i="${i}" class="${bit ? 'on' : ''} ${cellCls(b, i, bit, st)}" ${ro ? '' : 'role="button" tabindex="0"'} aria-label="block ${b} bit ${i}">${bit}</span>`).join('') + '</div>';
+    }
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+function stripPic(bits, o = {}) {
+  return `<div class="pic ${o.click ? 'strips' : ''}">` + bits.map((bit, i) => {
+    const blk = Math.floor(i / 4);
+    const cls = [bit ? 'on' : '', o.orig && bit !== o.orig[i] ? 'bad' : '', o.pred && o.pred.has(blk) ? 'pred' : '', o.sel === blk ? 'sel' : ''].join(' ');
+    return `<div data-blk="${blk}" class="${cls}" ${o.click ? `role="button" aria-label="${blockName(blk)}"` : ''}></div>`;
+  }).join('') + '</div>';
+}
+function flipCount(b) { return P.recv[b].filter((bit, i) => bit !== P.sent[b][i]).length; }
+function inspector(b) {
+  const bl = P.res.blocks[b];
+  const tag = { fixed: 'Fixed!', fooled: 'Fooled!', clean: 'Untouched' }[bl.status];
+  const dec = bl.fix === null
+    ? `Syndrome ${bl.syndrome}, so the decoder changes nothing.`
+    : `Syndrome = sum of the labels at the 1s = ${bl.syndrome} = v<sub>${bl.fix}</sub>, so the decoder flips bit ${bl.fix}.`;
+  return `<div class="insp"><h3>${blockName(b)[0].toUpperCase() + blockName(b).slice(1)} <span class="tag ${bl.status}">${tag}</span></h3>
+    <ol class="steps">
+      <li>Sent pixels: <span class="mono">${bl.sent_pixels}</span></li>
+      <li>Encoded as 7 bits (multiply by g):${bitsHTML(bl.sent_word)}</li>
+      <li style="margin-top:22px">Received${bl.flips.length ? ` (spoiler flipped bit${bl.flips.length > 1 ? 's' : ''} ${bl.flips.join(' and ')})` : ' (no flips)'}:${bitsHTML(bl.received, bl.flips)}</li>
+      <li style="margin-top:22px">${dec}</li>
+      <li>Corrected word (gold = the bit the decoder flipped):${bitsHTML(bl.corrected, bl.fix === null ? [] : [bl.fix], 'g')}</li>
+      <li style="margin-top:22px">Divide by g: decoded pixels <span class="mono">${bl.decoded_pixels}</span>${bl.status === 'fooled' ? `, not <span class="mono">${bl.sent_pixels}</span>. Two or more flips moved the word closer to a different codeword.` : bl.status === 'fixed' ? ', matching what was sent.' : '.'}</li>
+    </ol></div>`;
+}
+function renderPG() {
+  const el = $('pg');
+  const flips = P.recv.reduce((n, w, b) => n + flipCount(b), 0);
+  if (P.phase === 'draw') {
+    el.innerHTML = `<div class="step">STEP 1 · SENDER</div><h3>Choose or draw a picture</h3>
+      <div class="row">${['heart', 'sailboat', 'cat'].map(n => `<button class="pick ${P.preset === n ? 'on' : ''}" data-pre="${n}">${n[0].toUpperCase() + n.slice(1)}</button>`).join('')}<button id="pgClear">Clear</button></div>
+      <p class="mute" style="margin:0 0 8px">Tap a square to switch it between black and white. Each row of 8 squares is sent as two blocks of 4: the left half and the right half.</p>
+      <div class="pic edit">${P.pixels.map((b, i) => `<div data-px="${i}" class="${b ? 'on' : ''}" role="button" aria-label="pixel ${i}"></div>`).join('')}</div>
+      <div class="row" style="margin-top:16px"><button class="go" id="pgSend">Encode and send →</button></div>`;
+    el.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { P.preset = b.dataset.pre; P.pixels = call('pic_preset', { name: P.preset }).pixels; renderPG(); sendPicture(); });
+    $('pgClear').onclick = () => { P.preset = null; P.pixels = P.pixels.map(() => 0); renderPG(); };
+    el.querySelectorAll('[data-px]').forEach(d => d.onclick = () => { P.preset = null; P.pixels[+d.dataset.px] ^= 1; renderPG(); });
+    $('pgSend').onclick = () => { P.sent = call('pic_encode', { pixels: P.pixels }).words; P.recv = P.sent.map(w => [...w]); P.pred = new Set(); P.phase = 'spoil'; renderPG(); sendPicture(); };
+  } else if (P.phase === 'spoil') {
+    el.innerHTML = `<div class="step">STEP 2 · SPOILER</div><h3>Flip bits in transit</h3>
+      <p style="max-width:70ch"><b>Your goal as spoiler:</b> make at least one pixel of the decoded picture wrong.</p>
+      <p style="max-width:70ch">These are the 16 codewords being sent, laid out like the picture: each row of the grid is one row of the picture, sent as two 7-bit codewords (left half, right half). Tap bits to flip them (red outline), or add random noise.</p>
+      <div class="tip" style="max-width:70ch"><b>Spoiler's tip.</b> One flip in a block is always found and undone. To change the picture, put two flips in the same block.</div>
+      <div class="pgwrap"><div><h3 style="font-size:16px;margin:0 0 6px">Sent picture</h3>${stripPic(P.pixels)}</div><div>${txGrid(false)}<p class="mute">${flips} bit${flips === 1 ? '' : 's'} flipped</p></div></div>
+      <div class="row" style="align-items:center"><button class="go" id="pgDone">Done spoiling → receiver's turn</button><button id="pgNoise">Add random noise (p = 0.05)</button><button id="pgReset">Undo all flips</button><button id="pgBack">Back</button></div>`;
+    el.querySelectorAll('.tx span').forEach(s => {
+      const go = () => { P.recv[+s.dataset.b][+s.dataset.i] ^= 1; renderPG(); };
+      s.onclick = go; s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    });
+    $('pgDone').onclick = () => { P.pred = new Set(); P.res = null; P.phase = 'predict'; renderPG(); };
+    $('pgNoise').onclick = () => { P.recv = call('pic_noise', { words: P.recv, p: 0.05 }).words; renderPG(); };
+    $('pgReset').onclick = () => { P.recv = P.sent.map(w => [...w]); renderPG(); };
+    $('pgBack').onclick = () => { P.phase = 'draw'; renderPG(); };
+  } else if (P.phase === 'predict') {
+    el.innerHTML = `<div class="step">STEP 3 · RECEIVER'S PREDICTION</div><h3>Which 4-pixel strips will come out wrong?</h3>
+      <p style="max-width:70ch">Tap the strips on the picture that you think the decoder will get wrong (dashed blue outline). Tap again to undo.</p>
+      <div class="tip" style="max-width:70ch"><b>The rule:</b> 1 red flip in a block gets fixed automatically. 2 or more red flips in the same block break those 4 pixels. Count the red flips in each 7-bit block of the grid.</div>
+      <div class="pgwrap"><div>${stripPic(P.pixels, { click: true, pred: P.pred })}<p>Predicted to fail: <b>${P.pred.size}</b> of 16</p></div><div>${txGrid(true)}</div></div>
+      <div class="row"><button class="go" id="pgDecode">Decode and check →</button><button id="pgBack2">Back to spoiling</button></div>`;
+    el.querySelectorAll('[data-blk]').forEach(d => d.onclick = () => { const k = +d.dataset.blk; P.pred.has(k) ? P.pred.delete(k) : P.pred.add(k); renderPG(); });
+    $('pgDecode').onclick = () => {
+      P.res = call('pic_decode', { received: P.recv, pixels: P.pixels });
+      const firstHit = P.res.blocks.findIndex(bl => bl.status === 'fooled');
+      const firstTouched = P.res.blocks.findIndex(bl => bl.status !== 'clean');
+      P.sel = firstHit >= 0 ? firstHit : (firstTouched >= 0 ? firstTouched : 0);
+      P.phase = 'done'; renderPG();
+    };
+    $('pgBack2').onclick = () => { P.phase = 'spoil'; renderPG(); };
+  } else {
+    const r = P.res;
+    const failed = new Set(r.blocks.map((bl, i) => bl.status === 'fooled' ? i : -1).filter(i => i >= 0));
+    const fixedN = r.blocks.filter(bl => bl.status === 'fixed').length;
+    const right = [...Array(16).keys()].every(i => failed.has(i) === P.pred.has(i));
+    const names = set => [...set].sort((a, b) => a - b).map(blockName).join('; ') || 'none';
+    const verdict = r.wrong_pixels === 0
+      ? `<div class="verdict"><b>The receiver wins.</b> The decoded picture matches the sent picture exactly. ${fixedN ? `${fixedN} block${fixedN === 1 ? '' : 's'} had a single flipped bit, and one flip is always found and undone.` : 'Nothing was flipped.'}</div>`
+      : `<div class="verdict bad"><b>The spoiler wins.</b> ${r.wrong_pixels} pixel${r.wrong_pixels === 1 ? '' : 's'} came out wrong. ${failed.size} block${failed.size === 1 ? '' : 's'} got two or more flips, more than the code can handle, so the decoder "fixed" the wrong bit and landed on a different codeword: ${names(failed)}.${fixedN ? ` ${fixedN} block${fixedN === 1 ? '' : 's'} with a single flip ${fixedN === 1 ? 'was' : 'were'} fixed.` : ''}</div>`;
+    const summary = `${failed.size} block${failed.size === 1 ? '' : 's'} had double (or more) flips and broke; ${fixedN} single-flip block${fixedN === 1 ? '' : 's'} ${fixedN === 1 ? 'was' : 'were'} fixed cleanly.`;
+    const missed = new Set([...failed].filter(i => !P.pred.has(i)));
+    const extra = new Set([...P.pred].filter(i => !failed.has(i)));
+    const diff = right ? '' : `${missed.size ? ` <br><b>You missed:</b> ${names(missed)}.` : ''}${extra.size ? ` <br><b>You marked, but it was fine:</b> ${names(extra)}.` : ''}`;
+    const pred = `<div class="verdict ${right ? '' : 'bad'}"><b>Your prediction: ${right ? 'spot on!' : 'not quite.'}</b> ${summary} You predicted: ${names(P.pred)}. Actually broke: ${names(failed)}.${diff}</div>`;
+    el.innerHTML = `<div class="step">STEP 4 · DECODER</div><h3>Who won, and why</h3>${verdict}${pred}
+      <div class="pgdone2"><div><h3 style="font-size:16px;margin:0 0 6px">Sent · your prediction dashed</h3>${stripPic(P.pixels, { click: true, sel: P.sel, pred: P.pred })}</div>
+        <div><h3 style="font-size:16px;margin:0 0 6px">Decoded · ${r.wrong_pixels} wrong</h3>${stripPic(r.decoded, { click: true, orig: P.pixels, sel: P.sel })}</div>
+        <div class="wide"><p class="mute" style="margin:0">Tap any 4-pixel strip in either picture to inspect that block. Red outlines are wrong pixels; gold marks the selected strip.</p>${inspector(P.sel)}</div></div>
+      <div class="row"><button id="pgBackPred">← Back to my prediction</button><button class="go" id="pgAgain">Spoil it again</button><button id="pgNew">New picture</button></div>`;
+    el.querySelectorAll('[data-blk]').forEach(d => d.onclick = () => { P.sel = +d.dataset.blk; renderPG(); });
+    $('pgBackPred').onclick = () => { P.res = null; P.phase = 'predict'; renderPG(); };
+    $('pgAgain').onclick = () => { P.recv = P.sent.map(w => [...w]); P.phase = 'spoil'; renderPG(); };
+    $('pgNew').onclick = () => { P.phase = 'draw'; renderPG(); };
+  }
+}
+
+function facts() {
+  const f = call('facts');
+  $('facts1').innerHTML = `<b>Where the codewords come from.</b> The generator g(x) = ${sup(f.g)} divides x<sup>7</sup> + 1, since x<sup>7</sup> + 1 = (${sup(f.g)})(${sup(f.x7_quotient)}). So it makes sense to reduce a 7-bit word mod g, and the words that reduce to 0 are exactly the 16 codewords in the table. The fewest 1s in any nonzero codeword is ${f.min_distance}, so any two codewords differ in at least ${f.min_distance} places.`;
+  $('cwTable').innerHTML = '<tr><th>message</th><th>codeword</th><th>weight</th></tr>' +
+    f.codewords.map(c => `<tr><td class="mono">${c.message}</td><td class="mono">${c.codeword}</td><td>${c.weight}</td></tr>`).join('');
+  $('labTable').innerHTML = '<tr><th>bit i</th><th>x<sup>i</sup> mod g</th><th>label v<sub>i</sub></th></tr>' +
+    f.labels.map(l => `<tr><td>${l.position}</td><td class="mono">${l.residue.replace(/x\^(\d)/g, 'x<sup>$1</sup>')}</td><td class="mono">${l.bits}</td></tr>`).join('');
+  $('linesP').textContent = 'Lines: ' + f.lines.map(l => '{' + l.join(',') + '}').join(' ');
+}
+
+$('fano').addEventListener('click', e => { const g = e.target.closest('.pt'); if (g) clickPoint(+g.dataset.i); });
+$('fano').addEventListener('keydown', e => { const g = e.target.closest('.pt'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); clickPoint(+g.dataset.i); } });
+$('showLabels').onchange = () => render();
+$('decForm').onsubmit = decodeBox;
+$('p').oninput = () => $('pVal').textContent = (+$('p').value).toFixed(2);
+$('sendPic').onclick = sendPicture;
+
+$('avgPic').onclick = () => {
+  $('avgPic').disabled = true;
+  setTimeout(() => {
+    const a = call('picture_average', { p: +$('p').value, trials: 200, pixels: P.pixels });
+    $('picNote').textContent = `Over ${a.trials} sends at p = ${(+$('p').value).toFixed(2)}: on average ${a.raw_avg.toFixed(2)} wrong pixels without protection, ${a.decoded_avg.toFixed(2)} with the Hamming code.`;
+    $('avgPic').disabled = false;
+  }, 20);
+};
+
+function start() {
+  const api = window.hammingApi;
+  call = (cmd, args = {}) => {
+    let raw;
+    try { raw = api(cmd, JSON.stringify(args)); }
+    catch (e) { throw new Error(`Calling Python api("${cmd}") failed in Brython: ${describe(e)}`); }
+    let out;
+    try { out = JSON.parse(String(raw)); }
+    catch (e) { throw new Error(`api("${cmd}") returned something that is not JSON (type ${typeof raw}): ${String(raw).slice(0, 300)}`); }
+    if (out && out.pyerror) throw new Error(`Python error in api("${cmd}"):\n${out.pyerror}`);
+    return out;
+  };
+  L = call('layout');
+  document.querySelectorAll('button[disabled]').forEach(b => { if (b.id !== 'reveal') b.disabled = false; });
+  P.pixels = call('pic_preset', { name: 'heart' }).pixels; renderPG();
+  render(); decodeBox(); sendPicture(); facts();
+}
+function describe(e) {
+  if (!e) return 'unknown error';
+  const parts = [];
+  if (e.__class__ && e.__class__.__name__) parts.push(e.__class__.__name__);
+  if (e.args && e.args.length) { try { parts.push(Array.from(e.args).map(String).join(', ')); } catch (_) {} }
+  if (e.message) parts.push(e.message);
+  if (e.stack) parts.push(e.stack.split('\n').slice(0, 6).join('\n'));
+  return parts.join('\n') || String(e);
+}
+function fail(msg, detail) {
+  $('panel').innerHTML = `<p style="color:var(--flip)">${msg}</p><pre class="mono" style="font-size:12px;white-space:pre-wrap"></pre>`;
+  $('panel').querySelector('pre').textContent = detail || '';
+}
+let kicked = false;
+(function wait(t0) {
+  if (window.hammingApi) { try { start(); } catch (e) { fail('The app hit an error while starting.', describe(e)); } return; }
+  if (window.hammingError) { fail('hamming.py raised an error in the browser.', window.hammingError); return; }
+  const dt = Date.now() - t0;
+  if (dt > 4000 && window.brython && !kicked) { kicked = true; try { brython(); } catch (e) {} }
+  if (dt > 30000) { fail(window.brython ? 'Python (Brython) loaded but hamming.py did not finish starting.' : 'Brython, the in-browser Python, did not load. Check the internet connection and reload.'); return; }
+  setTimeout(() => wait(t0), 100);
+})(Date.now());
+}
+</script>
+</body>
+</html>
