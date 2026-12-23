@@ -4,7 +4,7 @@
 
 - `hamming.py`: all of the mathematics (polynomial arithmetic over F2, encoding, syndrome decoding, the Fano plane layout, cyclic shifts, and the picture simulation).
 - `index.html`: the webpage. It contains a copy of `hamming.py` and runs it in the browser with Brython, a Python interpreter written in JavaScript. The page's JavaScript only draws and passes clicks to the Python function `api`.
-- `index.template.html` and `build.py`: to rebuild `index.html` after editing `hamming.py`, run `python3 build.py`.
+- If you edit `hamming.py`, paste the same changes into the copy inside `index.html` so the two stay in sync.
 
 ## Option 1: use the hosted page
 
@@ -35,6 +35,6 @@ Presets: "Example: one flipped bit" is the worked round from the assignment (101
 Other sections:
 
 - **Decode any received word.** Type seven bits and see every decoding step.
-- **Picture game.** (1) The sender picks a picture (heart, sailboat, cat) or draws one; each row of 8 pixels is sent as two 4-pixel blocks, each encoded as a 7-bit codeword. (2) The spoiler flips bits in the 16 transmitted codewords by tapping them, or adds random noise. (3) The receiver predicts which 4-pixel strips will come out wrong by tapping them on the picture. (4) Each block is decoded from the received word alone; the page says who won (the receiver wins only if the picture is exactly right), checks the prediction, and outlines wrong pixels. Tapping any strip opens a block inspector: sent pixels, encoded 7 bits, received bits, syndrome and the decoder's flip, corrected word, and decoded pixels (fixed, fooled, or untouched).
-- **Noisy channel experiment.** The current picture is sent through a channel that flips each bit with probability p (slider), once unprotected and once Hamming coded. "Run it 200 times" compares the two methods over many trials.
+- **Picture game.** (1) The sender picks a picture (heart, sailboat, cat) or draws one; each row of 8 pixels is sent as two 4-pixel blocks, each encoded as a 7-bit codeword. (2) The spoiler flips bits in the 16 transmitted codewords by tapping them, or adds random noise. (3) The receiver predicts which 4-pixel blocks will come out wrong by tapping them on the picture. (4) Each block is decoded from the received word alone; the page says who won (the receiver wins only if the picture is exactly right), checks the prediction, and outlines wrong pixels. Tapping any block opens a block inspector: sent pixels, encoded 7 bits, received bits, syndrome and the decoder's flip, corrected word, and decoded pixels (fixed, fooled, or untouched).
+- **Noisy channel experiment.** The current picture is sent through a channel that flips each bit with a chance set by the slider, once unprotected and once Hamming coded. "Run it 200 times" compares the two methods over many trials.
 - **Behind the scenes: the whole code at a glance.** A collapsible section with all 16 codewords, the minimum distance, the labels v_i = x^i mod g, and the seven lines, all computed by `hamming.py`.
