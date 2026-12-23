@@ -4,15 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hamming Code on the Fano Plane</title>
-<meta name="claude:search" content="An interactive explorer for the Hamming (7,4) error-correcting code, drawn on the Fano plane. Choose a 4-bit message, encode it, flip bits by clicking points, predict the error, then watch the syndrome decoder fix it. Also sends a small pixel picture through a noisy channel with and without the code. All the math runs in Python in the browser.">
+<meta name="description" content="A game for the Hamming (7,4) error-correcting code, drawn on the Fano plane. Send a message, flip some bits, guess what the decoder will do, and send a small picture through a noisy channel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: clear, patient, a little playful; a lab notebook for a math class.
-   IDEA: a receiver's console: the Fano plane is the instrument, the steps are the readout.
-   PICTURE: a large Fano plane whose seven points are the seven bits.
-   COLOUR and TYPE: white ground, ink, cobalt for 1-bits, red for flips, gold for the syndrome; IBM Plex.
-   LAYOUT: plane left, step panel right; stacked below 760px. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15181d,#e9ecf1);--mute:light-dark(#5d6470,#9aa3b0);--line:light-dark(#d9dde3,#2c3138);--panel:light-dark(#f3f5f8,#1b1f24);--one:#2552d0;--flip:#e0362c;--gold:#f0b400}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -63,7 +58,7 @@ table.tally{width:auto;font-size:15px}table.tally th,table.tally td{padding:3px 
 </style>
 <section class="band">
   <h1>Hamming (7,4) on the Fano plane</h1>
-  <p class="mute" style="max-width:68ch">Seven bits, seven points. A word is a codeword exactly when it is a multiple of g(x) = 1 + x + x³ in F₂[x]/(x⁷ − 1). Send a 4-bit message, damage it, guess the damage, then let the decoder find it.</p>
+  <p class="mute" style="max-width:68ch">Seven bits, seven points. Send a 4-bit message, damage it, guess the damage, then watch the decoder find it.</p>
   <details class="intro" open>
     <summary>New to this? Start here</summary>
     <div class="introgrid">
@@ -81,15 +76,15 @@ table.tally{width:auto;font-size:15px}table.tally th,table.tally td{padding:3px 
           <li><b>Predict.</b> The receiver sees only what arrived and guesses which dot the decoder will fix.</li>
           <li><b>Reveal.</b> The decoder looks only at what arrived, finds the bad dot, and recovers the message. Try flipping two dots to see it get fooled.</li>
         </ol>
-        <p class="mute" style="font-size:14px">Not sure where to begin? Tap the "Worked round" button in step 1 below.</p>
+        <p class="mute" style="font-size:14px">Not sure where to begin? Tap "Example: one flipped bit" in step 1 below.</p>
       </div>
     </div>
   </details>
   <div class="top">
     <div>
       <div class="plane"><svg id="fano" viewBox="0 0 600 515" role="img" aria-label="Fano plane with seven bit positions"></svg></div>
-      <div class="legend"><span><b style="background:var(--one)"></b>bit is 1</span><span><b style="border:2px solid var(--mute)"></b>bit is 0</span><span><b style="box-shadow:0 0 0 3px var(--flip) inset"></b>flipped</span><span><b style="box-shadow:0 0 0 3px var(--gold) inset"></b>syndrome points here</span><span><b style="border:2px dashed var(--ink)"></b>your guess</span></div>
-      <label class="legend" style="cursor:pointer"><input type="checkbox" id="showLabels"><span>show the point labels v<sub>i</sub> = x<sup>i</sup> mod g</span></label>
+      <div class="legend"><span><b style="background:var(--one)"></b>bit is 1</span><span><b style="border:2px solid var(--mute)"></b>bit is 0</span><span><b style="box-shadow:0 0 0 3px var(--flip) inset"></b>flipped</span><span><b style="box-shadow:0 0 0 3px var(--gold) inset"></b>the dot the decoder fixes</span><span><b style="border:2px dashed var(--ink)"></b>your guess</span></div>
+      <label class="legend" style="cursor:pointer"><input type="checkbox" id="showLabels"><span>Show each dot's 3-digit label</span></label>
     </div>
     <div class="panel" id="panel"><p class="mute">Starting Python in your browser… this takes a few seconds the first time.</p></div>
   </div>
@@ -104,14 +99,15 @@ input[type=text]{font:500 18px "IBM Plex Mono",monospace;padding:8px 12px;min-he
   <div class="two">
     <div>
       <h2>Decode any received word</h2>
-      <p class="mute">Type 7 bits, c<sub>0</sub> first. The decoder computes r(x) mod g(x) and fixes at most one bit.</p>
-      <form id="decForm" class="row"><input type="text" id="decIn" value="1110110" maxlength="7" aria-label="Received word"><button class="go" disabled>Decode</button></form>
+      <p class="mute">Type any 7 bits, starting with bit 0. The decoder fixes at most one flipped bit and shows each step.</p>
+      <form id="decForm" class="row"><input type="text" id="decIn" value="1011101" maxlength="7" aria-label="Received word"><button class="go" disabled>Decode</button></form>
       <div id="decOut"></div>
     </div>
     <div>
       <h2>Why it works</h2>
+      <p>A 7-bit word c<sub>0</sub>c<sub>1</sub>…c<sub>6</sub> stands for the polynomial c<sub>0</sub> + c<sub>1</sub>x + … + c<sub>6</sub>x<sup>6</sup>. It is a codeword exactly when it is a multiple of g(x) = 1 + x + x<sup>3</sup> in F<sub>2</sub>[x]/(x<sup>7</sup> − 1). The syndrome of a received word r is its remainder r mod g.</p>
       <p>Flipping bit i adds x<sup>i</sup> to the codeword. Codewords are 0 mod g, so the syndrome r mod g equals x<sup>i</sup> mod g. The seven values x<sup>0</sup>,…,x<sup>6</sup> mod g are the seven nonzero polynomials of degree below 3, all different, so one flip is always located. Two flips at i and j give v<sub>i</sub> + v<sub>j</sub>, the label of the third point on their line, and the decoder confidently flips that bit too, landing on a different codeword.</p>
-      <p>The lines of the plane are the supports of the seven weight-3 codewords g, xg, …, x<sup>6</sup>g, so shifting a codeword (multiplying by x) sends lines to lines.</p>
+      <p>The seven lines of the plane are exactly where the 1s sit in the seven codewords that have three 1s, namely g, xg, …, x<sup>6</sup>g. So rotating a codeword, which is multiplying by x, sends lines to lines.</p>
     </div>
   </div>
 </section>
@@ -156,8 +152,8 @@ input[type=range]{width:min(320px,100%);accent-color:var(--one)}
 
 <section class="band" style="border-top:1px solid var(--line)">
   <h2>Noisy channel experiment</h2>
-  <p class="mute" style="max-width:70ch">Instead of a spoiler, a random channel flips each bit with probability p. This sends the picture from the game above both ways: unprotected (64 bits) and Hamming coded (16 codewords, 112 bits). Red outlines are wrong pixels.</p>
-  <div class="row" style="align-items:center"><label for="p">p = <span id="pVal" class="mono">0.05</span></label><input type="range" id="p" min="0" max="0.25" step="0.01" value="0.05"><button class="go" id="sendPic" disabled>Send picture</button><button id="avgPic" disabled>Average of 200 sends</button></div>
+  <p class="mute" style="max-width:70ch">Instead of a spoiler, a random channel flips each bit with a small chance that you set with the slider. The picture from the game above is sent two ways, unprotected (64 bits) and with the Hamming code (16 codewords, 112 bits). Red outlines mark wrong pixels.</p>
+  <div class="row" style="align-items:center"><label for="p">Chance each bit flips: <span id="pVal" class="mono">5%</span></label><input type="range" id="p" min="0" max="0.25" step="0.01" value="0.05"><button class="go" id="sendPic" disabled>Send picture</button><button id="avgPic" disabled>Run it 200 times</button></div>
   <div class="pics" id="pics"></div>
   <p id="picNote"></p>
 </section>
@@ -172,7 +168,7 @@ td.mono{font-size:15px}
 <section class="band" style="border-top:1px solid var(--line)">
   <details class="facts">
     <summary><h2 style="display:inline;margin:0">Behind the scenes: the whole code at a glance</h2> <span class="mute">(tap to open)</span></summary>
-    <p style="max-width:70ch;margin-top:14px">All 16 codewords, computed by the Python core. Notice that every codeword except 0000000 has at least three 1s. That is why one flipped bit can always be fixed: you can't get from one codeword to another by changing just one or two bits.</p>
+    <p style="max-width:70ch;margin-top:14px">All 16 codewords, computed by the app. Notice that every codeword except 0000000 has at least three 1s. That is why one flipped bit can always be fixed: you can't get from one codeword to another by changing just one or two bits.</p>
     <div class="three">
       <div><div class="scroll"><table id="cwTable"></table></div></div>
       <div><p>The label of each point. To find a flipped bit, the receiver adds up the labels at the 1s; a single flip at position i leaves exactly v<sub>i</sub>.</p><table id="labTable"></table><p id="linesP" class="mono" style="font-size:14px"></p>
@@ -298,7 +294,7 @@ def bits_to_str(bits):
 def str_to_bits(s, n):
     s = s.strip().replace(" ", "")
     if len(s) != n or any(ch not in "01" for ch in s):
-        raise ValueError(f"expected {n} bits (0s and 1s), got '{s}'")
+        raise ValueError(f"Please type exactly {n} digits, each a 0 or 1.")
     return [int(ch) for ch in s]
 
 
@@ -373,26 +369,26 @@ def decode(received):
                       + " + ".join(bits_to_str(POINT_LABELS[i]) for i in ones)
                       + f" = {bits_to_str(s)}.")
     else:
-        label_line = "There are no 1s, so the label sum is 000."
+        label_line = "There are no 1s, so the labels add up to 000."
     steps = [
         f"Received r = {bits_to_str(received)}, so r(x) = {poly_to_str(received)}.",
         label_line,
-        f"This is the syndrome: r(x) mod g(x) = {poly_to_str(s)}, i.e. {bits_to_str(s)}.",
+        f"This total, {bits_to_str(s)}, is called the syndrome. It equals r(x) mod g(x) = {poly_to_str(s)}.",
     ]
     if s == [0, 0, 0]:
         position = None
         corrected = list(received)
-        steps.append("The syndrome is 0, so r is already a codeword. Nothing to fix.")
+        steps.append("The syndrome is 000, so r is already a codeword and there is nothing to fix.")
     else:
         position = SYNDROME_TO_POSITION[tuple(s)]
         corrected = flip(received, position)
         steps.append(
-            f"{bits_to_str(s)} = v{position} (= x^{position} mod g), so the decoder assumes bit {position} was flipped."
+            f"{bits_to_str(s)} is the label of dot {position}, so the decoder assumes bit {position} was flipped."
         )
-        steps.append(f"Flip bit {position}: corrected word {bits_to_str(corrected)}.")
+        steps.append(f"Flip bit {position}. The corrected word is {bits_to_str(corrected)}.")
     message = message_from_codeword(corrected)
     steps.append(
-        f"Divide by g(x): {poly_to_str(corrected)} = ({poly_to_str(message)}) * (1 + x + x^3), "
+        f"Divide by g(x): {poly_to_str(corrected)} = ({poly_to_str(message)})(1 + x + x^3), "
         f"so the message is {bits_to_str(message)}."
     )
     return {
@@ -814,9 +810,9 @@ function render() {
       <div class="row">${S.msg.map((b, i) => `<button class="bitbtn ${b ? 'on' : ''}" data-m="${i}" aria-label="message bit ${i}">${b}</button>`).join('')}</div>
       <p class="poly">m(x) = ${sup(e.message_poly)}<br>c(x) = m(x)·g(x) = ${sup(e.poly)}</p>
       ${bitsHTML(S.code)}
-      <div class="row" style="margin-top:26px"><button class="go" id="toChannel">Send through the channel →</button><button id="shift">Shift: multiply by x</button></div>
+      <div class="row" style="margin-top:26px"><button class="go" id="toChannel">Send through the channel →</button><button id="shift">Rotate the codeword</button></div>
       <p class="mute" style="font-size:14px">Presets</p>
-      <div class="row"><button id="preset1">Worked round: 1010, flip bit 4</button><button id="preset2">Two flips: 1010, bits 0 and 1</button></div>
+      <div class="row"><button id="preset1">Example: one flipped bit</button><button id="preset2">Example: two flipped bits</button></div>
       <p id="shiftNote" class="mute"></p>`;
     p.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { S.msg[+b.dataset.m] ^= 1; render(); });
     $('toChannel').onclick = () => { S.recv = [...S.code]; S.flips = []; S.hidden = false; S.phase = 'channel'; render(); };
@@ -824,18 +820,18 @@ function render() {
       const s = call('shift', { word: S.code });
       S.msg = call('decode', { word: s.word }).message;
       render();
-      $('shiftNote').textContent = `Shifted to ${str(s.word)}. Still a codeword: ${s.is_codeword ? 'yes' : 'no'} (syndrome 0). The message is now ${str(S.msg)}, since x·m(x)g(x) = (x·m(x))g(x).`;
+      $('shiftNote').textContent = `Every bit moved up one position, and bit 6 wrapped around to position 0. The result, ${str(s.word)}, ${s.is_codeword ? 'is still a codeword' : 'is not a codeword'}, and it now carries the message ${str(S.msg)}. Rotating is the same as multiplying by x.`;
     };
     $('preset1').onclick = () => preset([4]);
     $('preset2').onclick = () => preset([0, 1]);
   } else if (S.phase === 'channel') {
     drawFano(S.recv, { flips: S.flips });
     p.innerHTML = `<div class="step">STEP 2 · CHANNEL</div><h3>Add noise</h3>
-      <p>Spoiler's turn (receiver, look away). Click points on the plane to flip bits, or let the channel flip one bit in secret.</p>
+      <p>Spoiler's turn (receiver, look away). Tap dots on the plane to flip their bits, or let the channel flip one bit in secret.</p>
       <div class="tip"><b>Spoiler's tip.</b> One flip is always caught: the decoder finds it every time. Want to fool it? Flip two dots. The decoder will "fix" the third dot on the line through them and recover the wrong message.</div>
       <p class="mute" style="margin-bottom:0">Sent</p>${bitsHTML(S.code)}
       <p class="mute" style="margin:22px 0 0">After the channel</p>${bitsHTML(S.recv, S.flips)}
-      <div class="row" style="margin-top:26px"><button class="go" id="send" ${S.flips.length ? '' : ''}>Deliver ${S.flips.length} flip${S.flips.length === 1 ? '' : 's'} →</button><button id="secret">Secret random flip</button><button id="back">Back</button></div>`;
+      <div class="row" style="margin-top:26px"><button class="go" id="send">Send to the receiver →</button><button id="secret">Secret random flip</button><button id="back">Back</button></div>`;
     $('send').onclick = () => { S.hidden = false; S.guess = undefined; S.phase = 'receive'; render(); };
     $('secret').onclick = () => {
       const k = call('random_flip').position;
@@ -845,11 +841,11 @@ function render() {
   } else if (S.phase === 'receive') {
     drawFano(S.recv, { guess: S.guess === null ? undefined : S.guess });
     p.innerHTML = `<div class="step">STEP 3 · RECEIVER</div><h3>Predict before you reveal</h3><p class="mute" style="margin:0">Receiver's turn.</p>
-      <p>You received this word${S.hidden ? ' (the flip was secret)' : ''}. Predict the correction: which bit will the decoder flip? Click a point, or choose no change.</p>
+      <p>You received this word${S.hidden ? ' (the flip was secret)' : ''}. Which dot do you think the decoder will fix? Tap a dot, or choose No change.</p>
       ${bitsHTML(S.recv)}
       <div class="row" style="margin-top:26px"><button id="helpBtn" aria-expanded="${S.help}">${S.help ? 'Hide' : 'How do I figure it out?'}</button><label class="chk"><input type="checkbox" id="tallyBox" ${S.tally ? 'checked' : ''}> Do the adding for me</label></div>
       ${S.help ? `<div class="tip"><p style="margin-top:0">Every dot has a 3-digit label: v0 = 100, v1 = 010, v2 = 001, v3 = 110, v4 = 011, v5 = 111, v6 = 101 (they are shown on the plane now).</p>
-        <p><b>1.</b> Find the dots that are 1 (blue).<br><b>2.</b> Add up their labels one digit position at a time, where 0 + 0 = 0, 0 + 1 = 1, and 1 + 1 = 0. For example, 100 + 011 = 111, and 110 + 011 = 101.<br><b>3.</b> If the total is 000, nothing was flipped. Otherwise the total is the label of exactly one dot, and that is the dot the decoder will fix.</p>
+        <p><b>1.</b> Find the dots that are 1 (blue).<br><b>2.</b> Add up their labels one digit position at a time, where 0 + 0 = 0, 0 + 1 = 1, and 1 + 1 = 0. For example, 100 + 011 = 111, and 110 + 011 = 101.<br><b>3.</b> If the total is 000, the decoder sees no error and changes nothing. With at most one flip, this means nothing was flipped. Otherwise the total is the label of exactly one dot, and that is the dot the decoder will fix.</p>
         <p style="margin-bottom:0">Why: the sender's 7 bits are chosen so that their labels add up to 000. Flipping dot i adds or removes its label, so the total becomes exactly v<sub>i</sub>.</p></div>` : ''}
       ${tallyHTML()}
       <p>Your guess: <b>${S.guess === undefined ? 'none yet' : (S.guess === null ? 'no change' : 'bit ' + S.guess)}</b></p>
@@ -874,8 +870,13 @@ function render() {
     const headline = `<div class="result ${ok ? 'good' : 'bad'}"><div class="big">${ok ? 'Message recovered' : 'Wrong message!'}</div>
       <div class="cmp"><span>Sent <b class="mono">${str(S.msg)}</b></span><span aria-hidden="true">→</span><span>Decoded <b class="mono">${diffBits}</b></span></div></div>`;
     let verdict;
-    if (S.flips.length <= 1) verdict = `<div class="verdict">Decoded message <span class="mono">${str(r.message)}</span>, which matches what was sent. The decoder found ${decTxt}; the channel flipped ${flipTxt}.</div>`;
-    else verdict = `<div class="verdict bad">The channel flipped ${flipTxt}, more than one bit. The syndrome is ${line ? 'v' + S.flips[0] + ' + v' + S.flips[1] + ' = v' + r.error_position + ', the third point on their line (in red)' : str(r.syndrome)}, so the decoder moves to the wrong codeword <span class="mono">${str(r.corrected)}</span> and reports message <span class="mono">${str(r.message)}</span> instead of <span class="mono">${str(S.msg)}</span>. ${ok ? '' : 'Minimum distance 3 means only one error can be fixed.'}</div>`;
+    const flipList = S.flips.length > 1 ? S.flips.slice(0, -1).join(', ') + ' and ' + S.flips[S.flips.length - 1] : String(S.flips[0]);
+    const wrongEnd = `the wrong codeword <span class="mono">${str(r.corrected)}</span>, which decodes to <span class="mono">${str(r.message)}</span> instead of <span class="mono">${str(S.msg)}</span>.`;
+    if (S.flips.length === 0) verdict = `<div class="verdict">Nothing was flipped, so the decoder had nothing to fix. The message <span class="mono">${str(r.message)}</span> arrived as sent.</div>`;
+    else if (S.flips.length === 1) verdict = `<div class="verdict">The channel flipped bit ${S.flips[0]}, and the decoder found it and flipped it back. The message <span class="mono">${str(r.message)}</span> arrived as sent.</div>`;
+    else if (line) verdict = `<div class="verdict bad">The channel flipped two bits, ${flipList}. Their labels add up to the label of dot ${r.error_position}, the third dot on their line (shown in red). So the decoder flips dot ${r.error_position} as well and lands on ${wrongEnd} This code can only fix one flip at a time.</div>`;
+    else if (r.error_position === null) verdict = `<div class="verdict bad">The channel flipped ${S.flips.length} bits, ${flipList}. Together they turned the sent codeword into a different codeword, <span class="mono">${str(S.recv)}</span>. The labels at the 1s add up to 000, so the decoder sees no error and changes nothing. The message comes out as <span class="mono">${str(r.message)}</span> instead of <span class="mono">${str(S.msg)}</span>. No decoder can catch this, because what arrived is a valid codeword.</div>`;
+    else verdict = `<div class="verdict ${ok ? '' : 'bad'}">The channel flipped ${S.flips.length} bits, ${flipList}, which is more than this code can handle. The labels at the 1s add up to ${str(r.syndrome)}, so the decoder ${r.error_position === null ? 'changes nothing' : 'flips dot ' + r.error_position} and ends up at ${wrongEnd}</div>`;
     p.innerHTML = `<div class="step">STEP 4 · DECODER</div><h3>What the decoder did</h3>
       ${headline}${predLine}${verdict}
       <p class="mute" style="margin:14px 0 0">The decoder's steps, using only the received word:</p>
@@ -889,9 +890,9 @@ function render() {
 function tallyHTML() {
   if (!S.tally) return '';
   const t = call('tally', { word: S.recv });
-  if (!t.rows.length) return '<div class="tip">There are no 1s, so the total is 000: no change.</div>';
+  if (!t.rows.length) return '<div class="tip">There are no 1s, so the total is 000 and no change is needed.</div>';
   return `<div class="tip"><table class="tally"><tr><th>dot</th><th>label</th><th>running total</th></tr>${t.rows.map(r => `<tr><td>${r.position}</td><td class="mono">${r.label}</td><td class="mono">${r.running}</td></tr>`).join('')}</table>
-    <p style="margin-bottom:0">Total <span class="mono">${t.total}</span>${t.total === '000' ? ': no change needed.' : ` = v${t.matches}, so the decoder will fix dot ${t.matches}.`}</p></div>`;
+    <p style="margin-bottom:0">The total is <span class="mono">${t.total}</span>${t.total === '000' ? ', so no change is needed.' : `, the label of dot ${t.matches}, so the decoder will fix dot ${t.matches}.`}</p></div>`;
 }
 
 function preset(flips) {
@@ -915,7 +916,7 @@ function sendPicture() {
   $('pics').innerHTML = `<div><h3>Original</h3>${picGrid(r.original)}</div>
     <div><h3>No protection · ${r.raw_errors} wrong</h3>${picGrid(r.raw, r.original)}</div>
     <div><h3>Hamming coded · ${r.decoded_errors} wrong</h3>${picGrid(r.decoded, r.original)}</div>`;
-  $('picNote').textContent = `Coded: ${r.blocks_fixed} block${r.blocks_fixed === 1 ? '' : 's'} had one error that was fixed; ${r.blocks_wrong} block${r.blocks_wrong === 1 ? '' : 's'} had two or more and decoded wrong. Cost: ${r.bits_sent_coded} bits sent instead of ${r.bits_sent_raw}.`;
+  $('picNote').textContent = `With the code, ${r.blocks_fixed} block${r.blocks_fixed === 1 ? '' : 's'} had a single error that was fixed, and ${r.blocks_wrong} block${r.blocks_wrong === 1 ? '' : 's'} had two or more errors and decoded wrong. The price is ${r.bits_sent_coded} bits sent instead of ${r.bits_sent_raw}.`;
 }
 
 const blockName = b => `row ${Math.floor(b / 2) + 1}, ${b % 2 ? 'right' : 'left'} block`;
@@ -949,8 +950,8 @@ function inspector(b) {
   const bl = P.res.blocks[b];
   const tag = { fixed: 'Fixed!', fooled: 'Fooled!', clean: 'Untouched' }[bl.status];
   const dec = bl.fix === null
-    ? `Syndrome ${bl.syndrome}, so the decoder changes nothing.`
-    : `Syndrome = sum of the labels at the 1s = ${bl.syndrome} = v<sub>${bl.fix}</sub>, so the decoder flips bit ${bl.fix}.`;
+    ? `The labels at the 1s add up to ${bl.syndrome}, so the decoder changes nothing.`
+    : `The labels at the 1s add up to ${bl.syndrome}, the label of bit ${bl.fix}, so the decoder flips bit ${bl.fix}.`;
   return `<div class="insp"><h3>${blockName(b)[0].toUpperCase() + blockName(b).slice(1)} <span class="tag ${bl.status}">${tag}</span></h3>
     <ol class="steps">
       <li>Sent pixels: <span class="mono">${bl.sent_pixels}</span></li>
@@ -980,7 +981,7 @@ function renderPG() {
       <p style="max-width:70ch">These are the 16 codewords being sent, laid out like the picture: each row of the grid is one row of the picture, sent as two 7-bit codewords (left half, right half). Tap bits to flip them (red outline), or add random noise.</p>
       <div class="tip" style="max-width:70ch"><b>Spoiler's tip.</b> One flip in a block is always found and undone. To change the picture, put two flips in the same block.</div>
       <div class="pgwrap"><div><h3 style="font-size:16px;margin:0 0 6px">Sent picture</h3>${stripPic(P.pixels)}</div><div>${txGrid(false)}<p class="mute">${flips} bit${flips === 1 ? '' : 's'} flipped</p></div></div>
-      <div class="row" style="align-items:center"><button class="go" id="pgDone">Done spoiling → receiver's turn</button><button id="pgNoise">Add random noise (p = 0.05)</button><button id="pgReset">Undo all flips</button><button id="pgBack">Back</button></div>`;
+      <div class="row" style="align-items:center"><button class="go" id="pgDone">Done spoiling → receiver's turn</button><button id="pgNoise">Add random noise (5% chance per bit)</button><button id="pgReset">Undo all flips</button><button id="pgBack">Back</button></div>`;
     el.querySelectorAll('.tx span').forEach(s => {
       const go = () => { P.recv[+s.dataset.b][+s.dataset.i] ^= 1; renderPG(); };
       s.onclick = go; s.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
@@ -990,8 +991,8 @@ function renderPG() {
     $('pgReset').onclick = () => { P.recv = P.sent.map(w => [...w]); renderPG(); };
     $('pgBack').onclick = () => { P.phase = 'draw'; renderPG(); };
   } else if (P.phase === 'predict') {
-    el.innerHTML = `<div class="step">STEP 3 · RECEIVER'S PREDICTION</div><h3>Which 4-pixel strips will come out wrong?</h3>
-      <p style="max-width:70ch">Tap the strips on the picture that you think the decoder will get wrong (dashed blue outline). Tap again to undo.</p>
+    el.innerHTML = `<div class="step">STEP 3 · RECEIVER'S PREDICTION</div><h3>Which blocks will come out wrong?</h3>
+      <p style="max-width:70ch">Each block is 4 pixels, half of a row. Tap the blocks on the picture that you think the decoder will get wrong (dashed blue outline). Tap again to undo.</p>
       <div class="tip" style="max-width:70ch"><b>The rule:</b> 1 red flip in a block gets fixed automatically. 2 or more red flips in the same block break those 4 pixels. Count the red flips in each 7-bit block of the grid.</div>
       <div class="pgwrap"><div>${stripPic(P.pixels, { click: true, pred: P.pred })}<p>Predicted to fail: <b>${P.pred.size}</b> of 16</p></div><div>${txGrid(true)}</div></div>
       <div class="row"><button class="go" id="pgDecode">Decode and check →</button><button id="pgBack2">Back to spoiling</button></div>`;
@@ -1012,16 +1013,15 @@ function renderPG() {
     const names = set => [...set].sort((a, b) => a - b).map(blockName).join('; ') || 'none';
     const verdict = r.wrong_pixels === 0
       ? `<div class="verdict"><b>The receiver wins.</b> The decoded picture matches the sent picture exactly. ${fixedN ? `${fixedN} block${fixedN === 1 ? '' : 's'} had a single flipped bit, and one flip is always found and undone.` : 'Nothing was flipped.'}</div>`
-      : `<div class="verdict bad"><b>The spoiler wins.</b> ${r.wrong_pixels} pixel${r.wrong_pixels === 1 ? '' : 's'} came out wrong. ${failed.size} block${failed.size === 1 ? '' : 's'} got two or more flips, more than the code can handle, so the decoder "fixed" the wrong bit and landed on a different codeword: ${names(failed)}.${fixedN ? ` ${fixedN} block${fixedN === 1 ? '' : 's'} with a single flip ${fixedN === 1 ? 'was' : 'were'} fixed.` : ''}</div>`;
-    const summary = `${failed.size} block${failed.size === 1 ? '' : 's'} had double (or more) flips and broke; ${fixedN} single-flip block${fixedN === 1 ? '' : 's'} ${fixedN === 1 ? 'was' : 'were'} fixed cleanly.`;
+      : `<div class="verdict bad"><b>The spoiler wins.</b> ${r.wrong_pixels} pixel${r.wrong_pixels === 1 ? '' : 's'} came out wrong. ${failed.size} block${failed.size === 1 ? '' : 's'} got two or more flips, which is more than the code can handle. In ${failed.size === 1 ? 'that block' : 'those blocks'} the decoder "fixed" the wrong bit and landed on a different codeword. Broken: ${names(failed)}.${fixedN ? ` ${fixedN} block${fixedN === 1 ? '' : 's'} with a single flip ${fixedN === 1 ? 'was' : 'were'} fixed.` : ''}</div>`;
     const missed = new Set([...failed].filter(i => !P.pred.has(i)));
     const extra = new Set([...P.pred].filter(i => !failed.has(i)));
     const diff = right ? '' : `${missed.size ? ` <br><b>You missed:</b> ${names(missed)}.` : ''}${extra.size ? ` <br><b>You marked, but it was fine:</b> ${names(extra)}.` : ''}`;
-    const pred = `<div class="verdict ${right ? '' : 'bad'}"><b>Your prediction: ${right ? 'spot on!' : 'not quite.'}</b> ${summary} You predicted: ${names(P.pred)}. Actually broke: ${names(failed)}.${diff}</div>`;
+    const pred = `<div class="verdict ${right ? '' : 'bad'}"><b>Your prediction: ${right ? 'spot on!' : 'not quite.'}</b> You predicted: ${names(P.pred)}. Actually broke: ${names(failed)}.${diff}</div>`;
     el.innerHTML = `<div class="step">STEP 4 · DECODER</div><h3>Who won, and why</h3>${verdict}${pred}
       <div class="pgdone2"><div><h3 style="font-size:16px;margin:0 0 6px">Sent · your prediction dashed</h3>${stripPic(P.pixels, { click: true, sel: P.sel, pred: P.pred })}</div>
         <div><h3 style="font-size:16px;margin:0 0 6px">Decoded · ${r.wrong_pixels} wrong</h3>${stripPic(r.decoded, { click: true, orig: P.pixels, sel: P.sel })}</div>
-        <div class="wide"><p class="mute" style="margin:0">Tap any 4-pixel strip in either picture to inspect that block. Red outlines are wrong pixels; gold marks the selected strip.</p>${inspector(P.sel)}</div></div>
+        <div class="wide"><p class="mute" style="margin:0">Tap any block in either picture to see what happened to it. Red outlines are wrong pixels, and gold marks the selected block.</p>${inspector(P.sel)}</div></div>
       <div class="row"><button id="pgBackPred">← Back to my prediction</button><button class="go" id="pgAgain">Spoil it again</button><button id="pgNew">New picture</button></div>`;
     el.querySelectorAll('[data-blk]').forEach(d => d.onclick = () => { P.sel = +d.dataset.blk; renderPG(); });
     $('pgBackPred').onclick = () => { P.res = null; P.phase = 'predict'; renderPG(); };
@@ -1033,25 +1033,25 @@ function renderPG() {
 function facts() {
   const f = call('facts');
   $('facts1').innerHTML = `<b>Where the codewords come from.</b> The generator g(x) = ${sup(f.g)} divides x<sup>7</sup> + 1, since x<sup>7</sup> + 1 = (${sup(f.g)})(${sup(f.x7_quotient)}). So it makes sense to reduce a 7-bit word mod g, and the words that reduce to 0 are exactly the 16 codewords in the table. The fewest 1s in any nonzero codeword is ${f.min_distance}, so any two codewords differ in at least ${f.min_distance} places.`;
-  $('cwTable').innerHTML = '<tr><th>message</th><th>codeword</th><th>weight</th></tr>' +
+  $('cwTable').innerHTML = '<tr><th>message</th><th>codeword</th><th>number of 1s</th></tr>' +
     f.codewords.map(c => `<tr><td class="mono">${c.message}</td><td class="mono">${c.codeword}</td><td>${c.weight}</td></tr>`).join('');
   $('labTable').innerHTML = '<tr><th>bit i</th><th>x<sup>i</sup> mod g</th><th>label v<sub>i</sub></th></tr>' +
     f.labels.map(l => `<tr><td>${l.position}</td><td class="mono">${l.residue.replace(/x\^(\d)/g, 'x<sup>$1</sup>')}</td><td class="mono">${l.bits}</td></tr>`).join('');
-  $('linesP').textContent = 'Lines: ' + f.lines.map(l => '{' + l.join(',') + '}').join(' ');
+  $('linesP').textContent = 'The seven lines, listed by their dots: ' + f.lines.map(l => '{' + l.join(', ') + '}').join(', ') + '.';
 }
 
 $('fano').addEventListener('click', e => { const g = e.target.closest('.pt'); if (g) clickPoint(+g.dataset.i); });
 $('fano').addEventListener('keydown', e => { const g = e.target.closest('.pt'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); clickPoint(+g.dataset.i); } });
 $('showLabels').onchange = () => render();
 $('decForm').onsubmit = decodeBox;
-$('p').oninput = () => $('pVal').textContent = (+$('p').value).toFixed(2);
+$('p').oninput = () => $('pVal').textContent = Math.round(+$('p').value * 100) + '%';
 $('sendPic').onclick = sendPicture;
 
 $('avgPic').onclick = () => {
   $('avgPic').disabled = true;
   setTimeout(() => {
     const a = call('picture_average', { p: +$('p').value, trials: 200, pixels: P.pixels });
-    $('picNote').textContent = `Over ${a.trials} sends at p = ${(+$('p').value).toFixed(2)}: on average ${a.raw_avg.toFixed(2)} wrong pixels without protection, ${a.decoded_avg.toFixed(2)} with the Hamming code.`;
+    $('picNote').textContent = `Over ${a.trials} sends with a ${Math.round(+$('p').value * 100)}% flip chance, the unprotected picture averaged ${a.raw_avg.toFixed(1)} wrong pixels and the coded one averaged ${a.decoded_avg.toFixed(1)}.`;
     $('avgPic').disabled = false;
   }, 20);
 };

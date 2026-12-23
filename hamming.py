@@ -114,7 +114,7 @@ def bits_to_str(bits):
 def str_to_bits(s, n):
     s = s.strip().replace(" ", "")
     if len(s) != n or any(ch not in "01" for ch in s):
-        raise ValueError(f"expected {n} bits (0s and 1s), got '{s}'")
+        raise ValueError(f"Please type exactly {n} digits, each a 0 or 1.")
     return [int(ch) for ch in s]
 
 
@@ -189,26 +189,26 @@ def decode(received):
                       + " + ".join(bits_to_str(POINT_LABELS[i]) for i in ones)
                       + f" = {bits_to_str(s)}.")
     else:
-        label_line = "There are no 1s, so the label sum is 000."
+        label_line = "There are no 1s, so the labels add up to 000."
     steps = [
         f"Received r = {bits_to_str(received)}, so r(x) = {poly_to_str(received)}.",
         label_line,
-        f"This is the syndrome: r(x) mod g(x) = {poly_to_str(s)}, i.e. {bits_to_str(s)}.",
+        f"This total, {bits_to_str(s)}, is called the syndrome. It equals r(x) mod g(x) = {poly_to_str(s)}.",
     ]
     if s == [0, 0, 0]:
         position = None
         corrected = list(received)
-        steps.append("The syndrome is 0, so r is already a codeword. Nothing to fix.")
+        steps.append("The syndrome is 000, so r is already a codeword and there is nothing to fix.")
     else:
         position = SYNDROME_TO_POSITION[tuple(s)]
         corrected = flip(received, position)
         steps.append(
-            f"{bits_to_str(s)} = v{position} (= x^{position} mod g), so the decoder assumes bit {position} was flipped."
+            f"{bits_to_str(s)} is the label of dot {position}, so the decoder assumes bit {position} was flipped."
         )
-        steps.append(f"Flip bit {position}: corrected word {bits_to_str(corrected)}.")
+        steps.append(f"Flip bit {position}. The corrected word is {bits_to_str(corrected)}.")
     message = message_from_codeword(corrected)
     steps.append(
-        f"Divide by g(x): {poly_to_str(corrected)} = ({poly_to_str(message)}) * (1 + x + x^3), "
+        f"Divide by g(x): {poly_to_str(corrected)} = ({poly_to_str(message)})(1 + x + x^3), "
         f"so the message is {bits_to_str(message)}."
     )
     return {
