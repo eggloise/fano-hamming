@@ -8,7 +8,7 @@
 
 ## Option 1: use the hosted page
 
-Open the link to the app in any modern browser, including on a phone or tablet.
+Open [the app](https://eggloise.github.io/fano-hamming/) in any modern browser, including on a phone or tablet.
 
 ## Option 2: open the webpage on your own computer
 
